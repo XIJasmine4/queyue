@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.specialweek.follow.mapper.FollowMapper">
 
     <insert id="insertIgnore">
@@ -9,13 +10,16 @@
 
     <delete id="deleteRelation">
         DELETE FROM tb_follow
-        WHERE user_id = #{userId} AND follow_user_id = #{followUserId}
+        WHERE user_id = #{userId}
+          AND follow_user_id = #{followUserId}
     </delete>
 
     <select id="isFollowing" resultType="java.lang.Boolean">
         SELECT EXISTS(
-            SELECT 1 FROM tb_follow
-            WHERE user_id = #{userId} AND follow_user_id = #{targetUserId}
+            SELECT 1
+            FROM tb_follow
+            WHERE user_id = #{userId}
+              AND follow_user_id = #{targetUserId}
         )
     </select>
 
@@ -23,21 +27,57 @@
         SELECT follow_user_id
         FROM tb_follow
         WHERE user_id = #{userId}
-          AND follow_user_id IN
+        AND follow_user_id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
     </select>
 
-    <select id="selectCommonFollows" resultType="com.specialweek.user.api.dto.UserDTO">
-        SELECT u.id, u.nick_name AS nickName, u.avatar AS avatar
+    <select id="selectCommonFollows"
+            resultType="com.specialweek.user.api.dto.UserDTO">
+        SELECT u.id,
+               u.nick_name AS nickName,
+               u.avatar,
+               u.bio
         FROM tb_follow f1
-        JOIN tb_follow f2 ON f2.follow_user_id = f1.follow_user_id
-        JOIN tb_user u ON u.id = f1.follow_user_id
+                 JOIN tb_follow f2 ON f2.follow_user_id = f1.follow_user_id
+                 JOIN tb_user u ON u.id = f1.follow_user_id
         WHERE f1.user_id = #{userId}
           AND f2.user_id = #{targetUserId}
-        ORDER BY f1.create_time DESC
+        ORDER BY f1.create_time DESC, f1.id DESC
         LIMIT 20
+    </select>
+
+    <select id="selectFollowingRows"
+            resultType="com.specialweek.follow.model.FollowRelationRow">
+        SELECT follow_user_id AS relatedUserId,
+               create_time AS createTime
+        FROM tb_follow
+        WHERE user_id = #{userId}
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="selectFollowerRows"
+            resultType="com.specialweek.follow.model.FollowRelationRow">
+        SELECT user_id AS relatedUserId,
+               create_time AS createTime
+        FROM tb_follow
+        WHERE follow_user_id = #{userId}
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countFollowing" resultType="long">
+        SELECT COUNT(*)
+        FROM tb_follow
+        WHERE user_id = #{userId}
+    </select>
+
+    <select id="countFollowers" resultType="long">
+        SELECT COUNT(*)
+        FROM tb_follow
+        WHERE follow_user_id = #{userId}
     </select>
 
 </mapper>

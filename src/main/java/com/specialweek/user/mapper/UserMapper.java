@@ -16,8 +16,4 @@ public interface UserMapper extends BaseMapper<User> {
     User findById(@Param("id") Long id);
 
     void updateProfile(User user);
-
-    int countFollowee(@Param("userId") long userId);
-
-    int countFans(@Param("userId") long userId);
 }

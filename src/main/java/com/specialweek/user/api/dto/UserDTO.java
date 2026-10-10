@@ -25,6 +25,4 @@ public class UserDTO {
     private LocalDate birthday;
     private String school;
     private String tagsJson;
-    private Integer fans;
-    private Integer followee;
 }

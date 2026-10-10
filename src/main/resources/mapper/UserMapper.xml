@@ -24,12 +24,4 @@
         FROM tb_user
         WHERE id = #{id}
     </select>
-
-    <select id="countFollowee" resultType="int">
-        SELECT COUNT(*) FROM tb_follow WHERE user_id = #{userId}
-    </select>
-
-    <select id="countFans" resultType="int">
-        SELECT COUNT(*) FROM tb_follow WHERE follow_user_id = #{userId}
-    </select>
 </mapper>

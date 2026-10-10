@@ -11,6 +11,8 @@ import com.specialweek.user.domain.User;
 import com.specialweek.user.mapper.UserMapper;
 import com.specialweek.user.service.IUserService;
 import com.specialweek.user.util.RegexUtils;
+import com.specialweek.follow.dto.RelationCounts;
+import com.specialweek.follow.service.RelationCounterService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.data.redis.connection.BitFieldSubCommands;
@@ -34,6 +36,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     @Resource
     private UserMapper userMapper;
 
+    @Resource
+    private RelationCounterService relationCounterService;
+
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void registerUser(User user) {
@@ -55,7 +61,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
         // 更新后回读，保证返回最新头像地址
         User updated = userMapper.findById(userId);
-        return toResponseWithCounts(updated);
+        return toResponse(updated);
     }
 
     @Override
@@ -64,7 +70,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (user == null) {
             return null;
         }
-        return toResponseWithCounts(user);
+        return toResponse(user);
     }
 
     @Override
@@ -78,7 +84,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         return profile(userId);
     }
 
-    private UserDTO toResponseWithCounts(User user){
+    private UserDTO toResponse(User user){
         UserDTO dto = new UserDTO();
         dto.setId(user.getId());
         dto.setNickName(user.getNickName());
@@ -91,10 +97,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         dto.setBirthday(user.getBirthday());
         dto.setSchool(user.getSchool());
         dto.setTagsJson(user.getTagsJson());
-        dto.setFollowee(userMapper.countFollowee(user.getId()));
-        dto.setFans(userMapper.countFans(user.getId()));
         return dto;
     }
+
+    private static int clampInt(long value) {
+        return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, value));
+    }
+
 
     @Override
     public Result sendCode(String phone, String scene, HttpSession session) {
