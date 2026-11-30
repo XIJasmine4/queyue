@@ -8,7 +8,8 @@ public record CounterActionResult(
         boolean changed,
         long count) {
     /**
-     * 兼容旧客户端的作品编号。
+     * 兼容旧客户端的作品编号
+     * @return
      */
     @JsonProperty("blogId")
     public long legacyWorkId() {

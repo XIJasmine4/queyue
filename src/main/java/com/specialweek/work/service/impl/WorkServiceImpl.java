@@ -39,7 +39,8 @@ public class WorkServiceImpl extends ServiceImpl<WorkMapper, Work> implements IW
     private WorkDetailService workDetailService;
 
     /**
-     * 批量填充图文内容。
+     * 批量填充图文内容
+     * @param works
      */
     @Override
     public void fillImageText(List<Work> works) {

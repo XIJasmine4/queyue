@@ -15,16 +15,28 @@ class WorkPublishingServiceTest {
     private final IWorkService works = mock(IWorkService.class);
     private final OssStorageService storage = mock(OssStorageService.class);
     private final WorkPublishingService service = spy(new WorkPublishingService(works, workMapper, storage));
+    /**
+     * 准备指定状态的作品
+     * @param status
+     */
 
     private void work(int status) {
         doReturn(new Work().setId(8L).setWorkType(WorkType.VIDEO).setStatus(status))
                 .when(service).lockOwned(8, 2);
     }
+    /**
+     * 创建视频草稿请求
+     * @param uploadId
+     * @return
+     */
 
     private WorkDraftRequest change(String uploadId) {
         return new WorkDraftRequest(8L, WorkType.VIDEO, "标题", null, null, null, null, null, uploadId);
     }
 
+    /**
+     * 验证保存时更新视频绑定
+     */
     @Test
     void savesOnlyTheSelectedVideoChange() {
         work(0);
@@ -39,6 +51,9 @@ class WorkPublishingServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.save(2, change("outdated")));
     }
 
+    /**
+     * 验证送审后锁定作品
+     */
     @Test
     void submitEntersReviewAndPendingContentIsLocked() {
         work(0);
@@ -51,6 +66,9 @@ class WorkPublishingServiceTest {
         verifyNoInteractions(works, storage);
     }
 
+    /**
+     * 验证只处理本次送审的作品
+     */
     @Test
     void onlyCurrentPendingSubmissionCanBeDecided() {
         when(workMapper.updateReview(8L, "current", true)).thenReturn(1);

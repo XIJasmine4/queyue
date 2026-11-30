@@ -10,7 +10,7 @@ public interface WorkFeedService {
     void invalidateCache(long workId);
 
     /**
-     * 更新作品列表缓存版本。
+     * 更新作品列表缓存版本
      */
     void contentsChanged();
 

@@ -21,6 +21,10 @@ class VideoUploadServiceTest {
     private final WorkPublishingService publishing = mock(WorkPublishingService.class);
     private final OssProperties props = new OssProperties();
     private final VideoUploadService uploads = new VideoUploadService(publishing, uploadMapper, oss, props);
+    /**
+     * 准备上传会话
+     * @param completed
+     */
 
     private void existingSession(boolean completed) throws Exception {
         props.setBucketName("test-bucket");
@@ -29,6 +33,9 @@ class VideoUploadServiceTest {
                 "unconfirmed/videos/8/a.mp4", 6L * 1024 * 1024, "a".repeat(64), completed, false));
     }
 
+    /**
+     * 验证续传时复用会话和分片
+     */
     @Test
     void resumeReportsUploadedPartAndKeepsSameSession() throws Exception {
         existingSession(false);
@@ -47,6 +54,9 @@ class VideoUploadServiceTest {
         verify(oss, never()).initiateMultipartUpload(any());
     }
 
+    /**
+     * 验证合并后记录上传完成状态
+     */
     @Test
     void stagesVideoAfterSuccessfulMergeAndHeaderCheck() throws Exception {
         existingSession(false);
@@ -70,6 +80,13 @@ class VideoUploadServiceTest {
         verify(oss, never()).copyObject(any(CopyObjectRequest.class));
         order.verify(uploadMapper).completeSession(8L);
     }
+    /**
+     * 创建分片回执
+     * @param number
+     * @param size
+     * @param receipt
+     * @return
+     */
 
     private PartSummary part(int number, long size, String receipt) {
         PartSummary part = new PartSummary();
@@ -79,6 +96,9 @@ class VideoUploadServiceTest {
         return part;
     }
 
+    /**
+     * 验证缺少分片时无法合并
+     */
     @Test
     void missingPartCannotPublishPartialVideo() throws Exception {
         existingSession(false);
@@ -86,6 +106,9 @@ class VideoUploadServiceTest {
         verify(oss, never()).completeMultipartUpload(any());
     }
 
+    /**
+     * 验证重复完成上传时保留原内容
+     */
     @Test
     void repeatedCompletionDoesNotOverwriteNewContent() throws Exception {
         existingSession(true);
@@ -93,6 +116,9 @@ class VideoUploadServiceTest {
         verifyNoInteractions(oss);
     }
 
+    /**
+     * 验证会话编号和分片编号
+     */
     @Test
     void rejectsAnotherSessionAndInvalidPartNumber() throws Exception {
         existingSession(false);

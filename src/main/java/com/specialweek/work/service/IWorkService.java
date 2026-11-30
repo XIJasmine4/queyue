@@ -18,7 +18,8 @@ import java.util.List;
 public interface IWorkService extends IService<Work> {
 
     /**
-     * 批量填充图文内容。
+     * 批量填充图文内容
+     * @param works
      */
     void fillImageText(List<Work> works);
 

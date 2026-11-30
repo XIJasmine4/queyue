@@ -33,7 +33,11 @@ public class VideoUploadService {
     public record SignedPart(int partNumber, String putUrl) {}
 
     /**
-     * 创建或恢复上传会话。
+     * 创建或恢复上传会话
+     * @param workId
+     * @param uid
+     * @param request
+     * @return
      */
     @Transactional
     public Status start(long workId, long uid, VideoUploadController.Start request) {
@@ -56,7 +60,11 @@ public class VideoUploadService {
     }
 
     /**
-     * 查询上传进度。
+     * 查询上传进度
+     * @param workId
+     * @param uid
+     * @param id
+     * @return
      */
     @Transactional
     public Status progress(long workId, long uid, String id) {
@@ -65,7 +73,12 @@ public class VideoUploadService {
     }
 
     /**
-     * 生成分片上传地址。
+     * 生成分片上传地址
+     * @param workId
+     * @param uid
+     * @param id
+     * @param numbers
+     * @return
      */
     @Transactional
     public List<SignedPart> sign(long workId, long uid, String id, List<Integer> numbers) {
@@ -88,7 +101,11 @@ public class VideoUploadService {
     }
 
     /**
-     * 合并分片并记录完成状态。
+     * 合并分片并记录完成状态
+     * @param workId
+     * @param uid
+     * @param id
+     * @param receipts
      */
     @Transactional
     public void complete(long workId, long uid, String id, List<VideoUploadController.Part> receipts) {
@@ -108,7 +125,10 @@ public class VideoUploadService {
     }
 
     /**
-     * 核对分片大小和 ETag。
+     * 核对分片大小和 ETag
+     * @param session
+     * @param receipts
+     * @return
      */
     private List<PartETag> verifiedParts(VideoUploadSession session, List<VideoUploadController.Part> receipts) {
         if (receipts == null || receipts.size() != partCount(session.fileSize())) throw new IllegalArgumentException("分片不完整");
@@ -131,7 +151,8 @@ public class VideoUploadService {
     }
 
     /**
-     * 检查 MP4 文件头。
+     * 检查 MP4 文件头
+     * @param key
      */
     private void verifyMp4Header(String key) {
         GetObjectRequest get = new GetObjectRequest(bucket(), key);
@@ -147,7 +168,9 @@ public class VideoUploadService {
     }
 
     /**
-     * 组装上传状态。
+     * 组装上传状态
+     * @param session
+     * @return
      */
     private Status status(VideoUploadSession session) {
         // 合并后的临时对象可以直接重试 complete，此时 OSS 已关闭分片会话。
@@ -157,7 +180,9 @@ public class VideoUploadService {
     }
 
     /**
-     * 查询已上传的分片。
+     * 查询已上传的分片
+     * @param session
+     * @return
      */
     private List<UploadedPart> uploaded(VideoUploadSession session) {
         ListPartsRequest list = new ListPartsRequest(bucket(), session.objectKey(), session.uploadId());
@@ -166,17 +191,21 @@ public class VideoUploadService {
     }
 
     /**
-     * 获取 OSS 桶名。
+     * 获取 OSS 桶名
+     * @return
      */
     private String bucket() { return props.getBucketName(); }
 
     /**
-     * 校验作品归属和上传权限。
+     * 校验作品归属和上传权限
+     * @param id
+     * @param uid
      */
     private void requireEditable(long id, long uid) { checkEditable(publishing.lockOwned(id, uid)); }
 
     /**
-     * 检查作品是否允许上传视频。
+     * 检查作品是否允许上传视频
+     * @param work
      */
     private void checkEditable(Work work) {
         if (work.getWorkType() != WorkType.VIDEO || (!Integer.valueOf(0).equals(work.getStatus()) && !Integer.valueOf(4).equals(work.getStatus()))) {
@@ -185,7 +214,10 @@ public class VideoUploadService {
     }
 
     /**
-     * 校验上传会话。
+     * 校验上传会话
+     * @param workId
+     * @param id
+     * @return
      */
     private VideoUploadSession requireSession(long workId, String id) {
         VideoUploadSession s = uploadMapper.selectSession(workId);
@@ -196,7 +228,9 @@ public class VideoUploadService {
     }
 
     /**
-     * 计算分片数量。
+     * 计算分片数量
+     * @param size
+     * @return
      */
     private int partCount(long size) {
         return (int) ((size + PART_SIZE - 1) / PART_SIZE);

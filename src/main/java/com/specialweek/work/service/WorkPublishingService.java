@@ -18,7 +18,10 @@ public class WorkPublishingService {
     private final OssStorageService storage;
 
     /**
-     * 校验归属并锁定作品。
+     * 校验归属并锁定作品
+     * @param id
+     * @param userId
+     * @return
      */
     public Work lockOwned(long id, long userId) {
         Work work = works.lambdaQuery().eq(Work::getId, id).eq(Work::getUserId, userId)
@@ -28,7 +31,10 @@ public class WorkPublishingService {
     }
 
     /**
-     * 保存作品草稿。
+     * 保存作品草稿
+     * @param userId
+     * @param request
+     * @return
      */
     @Transactional
     public long save(long userId, WorkDraftRequest request) {
@@ -67,7 +73,9 @@ public class WorkPublishingService {
     }
 
     /**
-     * 保存草稿的视频绑定。
+     * 保存草稿的视频绑定
+     * @param workId
+     * @param uploadId
      */
     private void saveVideo(long workId, String uploadId) {
         if (uploadId.isEmpty()) {
@@ -82,7 +90,9 @@ public class WorkPublishingService {
     }
 
     /**
-     * 校验内容并提交审核。
+     * 校验内容并提交审核
+     * @param userId
+     * @param id
      */
     @Transactional
     public void publish(long userId, long id) {
@@ -100,7 +110,10 @@ public class WorkPublishingService {
     }
 
     /**
-     * 处理本次作品审核。
+     * 处理本次作品审核
+     * @param id
+     * @param token
+     * @param approved
      */
     @Transactional
     public void review(long id, String token, boolean approved) {

@@ -68,7 +68,9 @@ public class CounterCheckpointJob {
     }
 
     /**
-     * 同步当前类型的待回写计数。
+     * 同步当前类型的待回写计数
+     * @param entityType
+     * @param batch
      */
     private void checkpoint(String entityType, int batch) {
         List<String> dirtyKeys = RedisScanUtil.scanKeysOrEmpty(redis, "dirty:v1:" + entityType + ":*", batch);

@@ -21,7 +21,9 @@ import java.util.List;
 public interface WorkMapper extends BaseMapper<Work> {
 
     /**
-     * 批量查询图文内容。
+     * 批量查询图文内容
+     * @param ids
+     * @return
      */
     List<Work> selectImageTexts(@Param("ids") List<Long> ids);
 
@@ -47,53 +49,76 @@ public interface WorkMapper extends BaseMapper<Work> {
     WorkDetailRow selectDetailById(@Param("workId") long workId);
 
     /**
-     * 保存作品的图文内容。
+     * 保存作品的图文内容
+     * @param workId
+     * @param images
+     * @param contentKey
      */
     void saveImageText(@Param("workId") long workId, @Param("images") String images,
                        @Param("contentKey") String contentKey);
 
     /**
-     * 查询已完成上传的视频键。
+     * 查询已完成上传的视频键
+     * @param workId
+     * @param uploadId
+     * @return
      */
     String selectCompletedVideoKey(@Param("workId") long workId, @Param("uploadId") String uploadId);
 
     /**
-     * 保存作品的视频绑定。
+     * 保存作品的视频绑定
+     * @param workId
+     * @param objectKey
      */
     void saveVideoBinding(@Param("workId") long workId, @Param("objectKey") String objectKey);
 
     /**
-     * 移除作品的视频绑定。
+     * 移除作品的视频绑定
+     * @param workId
      */
     void deleteVideoBinding(@Param("workId") long workId);
 
     /**
-     * 检查作品有没有视频。
+     * 检查作品有没有视频
+     * @param workId
+     * @return
      */
     boolean hasVideo(@Param("workId") long workId);
 
     /**
-     * 检查作品有没有图片或正文。
+     * 检查作品有没有图片或正文
+     * @param workId
+     * @return
      */
     boolean hasImageText(@Param("workId") long workId);
 
     /**
-     * 提交作品审核。
+     * 提交作品审核
+     * @param workId
      */
     void submitForReview(@Param("workId") long workId);
 
     /**
-     * 查询待审核作品。
+     * 查询待审核作品
+     * @param after
+     * @return
      */
     List<PendingWorkRow> selectPendingWorks(@Param("after") long after);
 
     /**
-     * 查询本次送审的作者。
+     * 查询本次送审的作者
+     * @param workId
+     * @param token
+     * @return
      */
     Long selectPendingOwner(@Param("workId") long workId, @Param("token") String token);
 
     /**
-     * 更新本次审核结果。
+     * 更新本次审核结果
+     * @param workId
+     * @param token
+     * @param approved
+     * @return
      */
     int updateReview(@Param("workId") long workId, @Param("token") String token,
                      @Param("approved") boolean approved);

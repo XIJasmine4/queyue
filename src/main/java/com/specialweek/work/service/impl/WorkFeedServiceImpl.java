@@ -100,7 +100,7 @@ public class WorkFeedServiceImpl implements WorkFeedService {
 
 
     /**
-     * 更新作品列表缓存版本。
+     * 更新作品列表缓存版本
      */
     @Override
     public void contentsChanged() {
@@ -108,7 +108,8 @@ public class WorkFeedServiceImpl implements WorkFeedService {
     }
 
     /**
-     * 读取作品列表缓存版本。
+     * 读取作品列表缓存版本
+     * @return
      */
     private String revision() {
         return Objects.toString(redis.opsForValue().get("works:feed:revision"), "0");

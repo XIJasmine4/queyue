@@ -193,7 +193,10 @@ public class WorkController {
 
 
     /**
-     * 保存作品草稿。
+     * 保存作品草稿
+     * @param request
+     * @param jwt
+     * @return
      */
     @PostMapping("/drafts")
     @RateLimiter(
@@ -212,6 +215,12 @@ public class WorkController {
     }
 
 
+    /**
+     * 提交作品审核
+     * @param id
+     * @param jwt
+     * @return
+     */
     @PutMapping("/{id}/publish")
     public Result publish(@PathVariable("id") Long id, @AuthenticationPrincipal Jwt jwt) {
         publishing.publish(Long.parseLong(jwt.getSubject()), id);
@@ -261,7 +270,7 @@ public class WorkController {
         return workService.revive(workId, userId);
     }
     /**
-     * 获得work计数
+     * 获得作品计数
      * @param works
      */
     private void overlayCounts(List<Work> works) {

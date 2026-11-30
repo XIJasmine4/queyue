@@ -20,7 +20,9 @@ public class AdminWorkReviewController {
     public record Decision(String token, Boolean approved) {}
 
     /**
-     * 查询待审核作品。
+     * 查询待审核作品
+     * @param after
+     * @return
      */
     @GetMapping
     public Result pending(@RequestParam(defaultValue = "0") long after) {
@@ -28,7 +30,10 @@ public class AdminWorkReviewController {
     }
 
     /**
-     * 查看本次送审的作品内容。
+     * 查看本次送审的作品内容
+     * @param id
+     * @param token
+     * @return
      */
     @GetMapping("/{id}")
     public Result preview(@PathVariable long id, @RequestParam String token) {
@@ -40,7 +45,10 @@ public class AdminWorkReviewController {
     }
 
     /**
-     * 通过或退回作品。
+     * 通过或退回作品
+     * @param id
+     * @param decision
+     * @return
      */
     @PutMapping("/{id}")
     public Result review(@PathVariable long id, @RequestBody Decision decision) {

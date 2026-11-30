@@ -20,7 +20,11 @@ public class VideoUploadController {
     public record Complete(List<Part> parts) {}
 
     /**
-     * 创建或恢复视频上传。
+     * 创建或恢复视频上传
+     * @param workId
+     * @param request
+     * @param jwt
+     * @return
      */
     @PostMapping("/video-uploads")
     public Result start(@PathVariable long workId, @RequestBody Start request, @AuthenticationPrincipal Jwt jwt) {
@@ -28,7 +32,11 @@ public class VideoUploadController {
     }
 
     /**
-     * 查询视频上传进度。
+     * 查询视频上传进度
+     * @param workId
+     * @param uploadId
+     * @param jwt
+     * @return
      */
     @GetMapping("/video-uploads/{uploadId}")
     public Result progress(@PathVariable long workId, @PathVariable String uploadId, @AuthenticationPrincipal Jwt jwt) {
@@ -36,7 +44,12 @@ public class VideoUploadController {
     }
 
     /**
-     * 生成分片上传地址。
+     * 生成分片上传地址
+     * @param workId
+     * @param uploadId
+     * @param request
+     * @param jwt
+     * @return
      */
     @PostMapping("/video-uploads/{uploadId}/parts")
     public Result sign(@PathVariable long workId, @PathVariable String uploadId,
@@ -45,7 +58,12 @@ public class VideoUploadController {
     }
 
     /**
-     * 完成视频上传。
+     * 完成视频上传
+     * @param workId
+     * @param uploadId
+     * @param request
+     * @param jwt
+     * @return
      */
     @PostMapping("/video-uploads/{uploadId}/complete")
     public Result complete(@PathVariable long workId, @PathVariable String uploadId,

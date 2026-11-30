@@ -34,7 +34,11 @@ public class StorageController {
     private IWorkService workService;
 
     /**
-     * 生成作品图片、封面和正文的上传地址。
+     * 生成作品图片、封面和正文的上传地址
+     * @param workId
+     * @param request
+     * @param jwt
+     * @return
      */
     @PostMapping("/works/{workId}/media/presign")
     public Result presign(
@@ -120,7 +124,11 @@ public class StorageController {
     }
 
     /**
-     * 确认作品图片、封面和正文。
+     * 确认作品图片、封面和正文
+     * @param workId
+     * @param request
+     * @param jwt
+     * @return
      */
     @PostMapping("/works/{workId}/media/confirm")
     public Result confirm(
@@ -286,7 +294,11 @@ public class StorageController {
     }
 
     /**
-     * 将作品临时文件复制到正式路径。
+     * 将作品临时文件复制到正式路径
+     * @param workId
+     * @param key
+     * @param segment
+     * @return
      */
     private ConfirmedObject confirmWorkObject(
             long workId,

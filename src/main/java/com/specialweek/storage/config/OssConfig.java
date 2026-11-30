@@ -14,7 +14,9 @@ public class OssConfig {
                 props.getEndpoint(), props.getAccessKeyId(), props.getAccessKeySecret());
     }
     /**
-     * 创建视频播放签名客户端。
+     * 创建视频播放签名客户端
+     * @param props
+     * @return
      */
     @Bean(name = "playbackOss", destroyMethod = "shutdown")
     public OSS playbackClient(OssProperties props) {

@@ -99,7 +99,9 @@ public class OssStorageService {
     }
 
     /**
-     * 生成视频播放地址。
+     * 生成视频播放地址
+     * @param objectKey
+     * @return
      */
     public String videoPlaybackUrl(String objectKey) {
         if (StrUtil.isBlank(objectKey)) return null;
@@ -108,7 +110,9 @@ public class OssStorageService {
     }
 
     /**
-     * 将草稿选中的视频复制到正式目录。
+     * 将草稿选中的视频复制到正式目录
+     * @param source
+     * @param target
      */
     public void promoteVideo(String source, String target) {
         String bucket = props.getBucketName();
