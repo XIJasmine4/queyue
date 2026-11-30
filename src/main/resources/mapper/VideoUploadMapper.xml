@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.specialweek.work.mapper.VideoUploadMapper">
+
+    <select id="selectSession" resultType="com.specialweek.work.model.VideoUploadSession">
+        SELECT upload_id AS uploadId, object_key AS objectKey, file_size AS fileSize, fingerprint, completed,
+               created_at &lt;= CURRENT_TIMESTAMP - INTERVAL 7 DAY AS expired
+        FROM tb_work_video_upload WHERE work_id = #{workId}
+    </select>
+
+    <insert id="saveSession">
+        INSERT INTO tb_work_video_upload (work_id, upload_id, object_key, file_size, fingerprint)
+        VALUES (#{workId}, #{uploadId}, #{objectKey}, #{fileSize}, #{fingerprint})
+        ON DUPLICATE KEY UPDATE upload_id = #{uploadId}, object_key = #{objectKey},
+            file_size = #{fileSize}, fingerprint = #{fingerprint}, completed = FALSE, created_at = CURRENT_TIMESTAMP
+    </insert>
+
+    <update id="completeSession">
+        UPDATE tb_work_video_upload SET completed = TRUE WHERE work_id = #{workId}
+    </update>
+</mapper>

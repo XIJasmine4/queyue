@@ -1,6 +1,6 @@
 package com.specialweek.counter.service.impl;
 
-import com.specialweek.counter.mapper.BlogBehaviorRelationMapper;
+import com.specialweek.counter.mapper.WorkBehaviorRelationMapper;
 import com.specialweek.product.mapper.ProductFavoriteRelationMapper;
 import com.specialweek.counter.schema.BitmapShard;
 import com.specialweek.counter.schema.CounterKeys;
@@ -31,7 +31,7 @@ public class CounterServiceImpl implements CounterService {
     private final DefaultRedisScript<Long> toggleScript;
     private final DefaultRedisScript<List> readScript;
     @Resource
-    private BlogBehaviorRelationMapper relationMapper;
+    private WorkBehaviorRelationMapper relationMapper;
     @Resource
     private ProductFavoriteRelationMapper productFavoriteMapper;
 
@@ -82,11 +82,11 @@ public class CounterServiceImpl implements CounterService {
             int dbChanged;
             String versionKey;
     
-            if ("blog".equals(etype)) {
+            if ("work".equals(etype)) {
                 dbChanged = add
                         ? activateFavorite(uid, entityId)
                         : relationMapper.cancelFavorite(uid, entityId);
-                versionKey = "feed:myfavs:version:" + uid;
+                versionKey = "works:feed:myfavs:version:" + uid;
             } else if ("product".equals(etype)) {
                 dbChanged = add
                         ? activateProductFavorite(uid, entityId)
@@ -131,7 +131,7 @@ public class CounterServiceImpl implements CounterService {
             long delta = add ? 1L : -1L;
             // 同步写聚合桶（接入 Kafka 后可改为事件异步聚合）倒是后改成异步的
             redis.opsForHash().increment(CounterKeys.aggKey(etype, eid), String.valueOf(idx), delta);
-            // 脏版本：MySQL 检查点任务据此同步 tb_blog，到时候改成异步的
+            // 脏版本：MySQL 检查点任务据此同步作品计数。
             redis.opsForValue().increment(CounterKeys.dirtyKey(etype, eid));
         }
         return ok;
@@ -140,23 +140,23 @@ public class CounterServiceImpl implements CounterService {
     /**
      * 写入点赞事实表
      * @param uid
-     * @param blogId
+     * @param workId
      * @return
      */
-    private int activateLike(long uid, long blogId) {
-        int restored = relationMapper.restoreLike(uid, blogId);
-        return restored == 1 ? 1 : relationMapper.insertLikeIfAbsent(uid, blogId);
+    private int activateLike(long uid, long workId) {
+        int restored = relationMapper.restoreLike(uid, workId);
+        return restored == 1 ? 1 : relationMapper.insertLikeIfAbsent(uid, workId);
     }
 
     /**
      * 写入收藏事实表
      * @param uid
-     * @param blogId
+     * @param workId
      * @return
      */
-    private int activateFavorite(long uid, long blogId) {
-        int restored = relationMapper.restoreFavorite(uid, blogId);
-        return restored == 1 ? 1 : relationMapper.insertFavoriteIfAbsent(uid, blogId);
+    private int activateFavorite(long uid, long workId) {
+        int restored = relationMapper.restoreFavorite(uid, workId);
+        return restored == 1 ? 1 : relationMapper.insertFavoriteIfAbsent(uid, workId);
     }
 
     @Override

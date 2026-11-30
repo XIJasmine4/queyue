@@ -244,7 +244,7 @@ public class ProductFeedServiceImpl implements ProductFeedService {
     }
 
     /**
-     * 按 Blog 的列表追加方式回填 Redis 页面并写入商品片段和反向索引。
+     * 按 Work 的列表追加方式回填 Redis 页面并写入商品片段和反向索引。
      * @param idsKey
      * @param moreKey
      * @param slot

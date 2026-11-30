@@ -2,10 +2,10 @@ package com.specialweek.cache.config;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.specialweek.blog.api.dto.FeedPageResponse;
+import com.specialweek.work.api.dto.FeedPageResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import com.specialweek.blog.api.dto.BlogDetailResponse;
+import com.specialweek.work.api.dto.WorkDetailResponse;
 
 import java.time.Duration;
 import com.specialweek.product.api.dto.ProductFeedPageResponse;
@@ -30,13 +30,13 @@ public class CacheConfig {
                 .build();
     }
 
-    @Bean("blogDetailCache")
-    public Cache<String, BlogDetailResponse> blogDetailCache(
+    @Bean("workDetailCache")
+    public Cache<String, WorkDetailResponse> workDetailCache(
             CacheProperties props) {
         return Caffeine.newBuilder()
-                .maximumSize(props.getL2().getBlogDetail().getMaxSize())
+                .maximumSize(props.getL2().getWorkDetail().getMaxSize())
                 .expireAfterWrite(Duration.ofSeconds(
-                        props.getL2().getBlogDetail().getTtlSeconds()))
+                        props.getL2().getWorkDetail().getTtlSeconds()))
                 .build();
     }
     /**

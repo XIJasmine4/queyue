@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.specialweek.work.mapper.WorkMapper">
+
+    <select id="selectImageTexts" resultType="com.specialweek.work.domain.Work">
+        SELECT work_id AS id, images, content_object_key AS contentObjectKey FROM tb_work_image_text
+        WHERE work_id IN
+        <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+    </select>
+
+    <update id="updateCounterCheckpoint">
+        UPDATE tb_work
+        SET liked = #{likeCount},
+            favorites = #{favoriteCount}
+        WHERE id = #{workId}
+    </update>
+
+    <select id="selectFeedOfFollow" resultType="com.specialweek.work.domain.Work">
+        SELECT b.id, b.user_id, b.work_type, b.title, b.description, b.cover_url, b.status,
+               b.publish_time, b.create_time, b.update_time, b.liked, b.favorites, b.comments, t.images AS images, t.content_object_key AS contentObjectKey
+        FROM tb_work b
+        LEFT JOIN tb_work_image_text t ON t.work_id = b.id
+        WHERE b.status = 1
+          AND b.user_id IN (
+              SELECT f.follow_user_id FROM tb_follow f WHERE f.user_id = #{userId}
+          )
+          AND b.publish_time &lt; #{maxTime}
+        ORDER BY b.publish_time DESC, b.id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="selectHotFeed" resultType="com.specialweek.work.model.WorkFeedRow">
+        SELECT
+            b.id,
+            b.user_id AS userId,
+            b.title,
+            b.description,
+            b.work_type AS workType,
+            t.images,
+            b.cover_url AS coverUrl,
+            b.comments,
+            b.publish_time AS publishTime,
+            u.nick_name AS name,
+            u.avatar AS icon
+        FROM tb_work b
+        LEFT JOIN tb_work_image_text t ON t.work_id = b.id
+        JOIN tb_user u ON u.id = b.user_id
+        WHERE b.status = 1
+        ORDER BY b.publish_time DESC, b.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="selectFeedByIds"
+            resultType="com.specialweek.work.model.WorkFeedRow">
+        SELECT
+        b.id,
+        b.user_id AS userId,
+        b.title,
+        b.description,
+        b.work_type AS workType,
+            t.images,
+        b.cover_url AS coverUrl,
+        b.comments,
+        b.publish_time AS publishTime,
+        u.nick_name AS name,
+        u.avatar AS icon
+        FROM tb_work b
+        LEFT JOIN tb_work_image_text t ON t.work_id = b.id
+        JOIN tb_user u ON u.id = b.user_id
+        WHERE b.status = 1
+        AND b.id IN
+        <foreach collection="workIds"
+                 item="workId"
+                 open="("
+                 separator=","
+                 close=")">
+            #{workId}
+        </foreach>
+    </select>
+    <select id="selectDetailById" resultType="com.specialweek.work.model.WorkDetailRow">
+        SELECT
+            b.id,
+            b.user_id AS userId,
+            b.title,
+            b.description,
+            b.work_type AS workType,
+            t.images,
+            b.cover_url AS coverUrl,
+            t.content_object_key AS contentObjectKey,
+            v.video_object_key AS videoObjectKey,
+            b.comments,
+            b.status,
+            b.publish_time AS publishTime,
+            b.create_time AS createTime,
+            b.update_time AS updateTime,
+            u.nick_name AS name,
+            u.avatar AS icon
+        FROM tb_work b
+        LEFT JOIN tb_work_image_text t ON t.work_id = b.id
+        LEFT JOIN tb_work_video v ON v.work_id = b.id
+                 JOIN tb_user u ON u.id = b.user_id
+        WHERE b.id = #{workId}
+        LIMIT 1
+    </select>
+
+    <insert id="saveImageText">
+        INSERT INTO tb_work_image_text (work_id, images, content_object_key)
+        VALUES (#{workId}, #{images}, #{contentKey})
+        ON DUPLICATE KEY UPDATE
+            images = COALESCE(#{images}, images),
+            content_object_key = COALESCE(#{contentKey}, content_object_key)
+    </insert>
+
+    <select id="selectCompletedVideoKey" resultType="string">
+        SELECT object_key FROM tb_work_video_upload
+        WHERE work_id = #{workId} AND upload_id = #{uploadId} AND completed = TRUE
+    </select>
+
+    <insert id="saveVideoBinding">
+        INSERT INTO tb_work_video (work_id, video_object_key) VALUES (#{workId}, #{objectKey})
+        ON DUPLICATE KEY UPDATE video_object_key = #{objectKey}
+    </insert>
+
+    <delete id="deleteVideoBinding">
+        DELETE FROM tb_work_video WHERE work_id = #{workId}
+    </delete>
+
+    <select id="hasVideo" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM tb_work_video WHERE work_id = #{workId})
+    </select>
+
+    <select id="hasImageText" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM tb_work_image_text WHERE work_id = #{workId}
+              AND (TRIM(COALESCE(images, '')) != '' OR TRIM(COALESCE(content_object_key, '')) != '')
+        )
+    </select>
+
+    <update id="submitForReview">
+        UPDATE tb_work SET status = 3, review_token = UUID() WHERE id = #{workId}
+    </update>
+
+    <select id="selectPendingWorks" resultType="com.specialweek.work.model.PendingWorkRow">
+        SELECT id, title, work_type AS workType, review_token AS token
+        FROM tb_work WHERE status = 3 AND id > #{after}
+        ORDER BY id LIMIT 20
+    </select>
+
+    <select id="selectPendingOwner" resultType="long">
+        SELECT user_id FROM tb_work
+        WHERE id = #{workId} AND status = 3 AND review_token = #{token}
+    </select>
+
+    <update id="updateReview">
+        UPDATE tb_work
+        SET review_token = NULL,
+        <choose>
+            <when test="approved">status = 1, publish_time = NOW()</when>
+            <otherwise>status = 4</otherwise>
+        </choose>
+        WHERE id = #{workId} AND status = 3 AND review_token = #{token}
+    </update>
+
+</mapper>

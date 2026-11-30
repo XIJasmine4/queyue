@@ -13,7 +13,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @MapperScan({
         "com.specialweek.user.mapper",
         "com.specialweek.shop.mapper",
-        "com.specialweek.blog.mapper",
+        "com.specialweek.work.mapper",
         "com.specialweek.follow.mapper",
         "com.specialweek.voucher.mapper",
         "com.specialweek.product.mapper",

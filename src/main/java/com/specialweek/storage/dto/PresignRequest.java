@@ -9,8 +9,6 @@ import lombok.Data;
 public class PresignRequest {
     //使用场景
     private String scene;
-    //博客id
-    private String postId;
     //标示是图片还是文章啥的
     private String contentType;
     //拓展名

@@ -36,41 +36,66 @@ CREATE TABLE `tb_audit_record` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Table structure for table `tb_blog`
+-- Table structure for table `tb_work`
 --
 
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `tb_blog` (
+CREATE TABLE `tb_work` (
                            `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键',
                            `user_id` bigint unsigned NOT NULL COMMENT '用户id',
                            `title` varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '标题',
-                           `images` varchar(2048) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '图片，最多九张',
+                           `work_type` enum('IMAGE_TEXT','VIDEO') NOT NULL,
                            `liked` int unsigned NOT NULL DEFAULT '0' COMMENT '点赞数检查点',
                            `favorites` int unsigned NOT NULL DEFAULT '0' COMMENT '收藏数检查点',
                            `comments` int unsigned DEFAULT NULL COMMENT '评论数量',
-                           `status` tinyint NOT NULL DEFAULT '1' COMMENT '0=草稿 1=已发布',
+                           `status` tinyint NOT NULL DEFAULT '0' COMMENT '0=草稿 1=已公开 2=回收站 3=待审核 4=未通过',
+                           `review_token` char(36) DEFAULT NULL COMMENT '本次送审编号',
                            `cover_url` varchar(512) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '封面图 OSS URL',
-                           `content_object_key` varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '正文 OSS 对象键',
                            `publish_time` timestamp NULL DEFAULT NULL COMMENT '发布时间(可选)',
                            `description` varchar(50) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '摘要/描述，最多50字',
                            `create_time` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
                            `update_time` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
                            PRIMARY KEY (`id`) USING BTREE,
-                           KEY `idx_blog_public_time` (`status`,`publish_time`,`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=37 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=COMPACT;
+                           KEY `idx_work_public_time` (`status`,`publish_time`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=COMPACT;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Table structure for table `tb_blog_comments`
+CREATE TABLE tb_work_image_text (
+    work_id BIGINT UNSIGNED PRIMARY KEY,
+    images VARCHAR(2048),
+    content_object_key VARCHAR(255),
+    FOREIGN KEY (work_id) REFERENCES tb_work(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE tb_work_video (
+    work_id BIGINT UNSIGNED PRIMARY KEY,
+    video_object_key VARCHAR(512) NOT NULL,
+    FOREIGN KEY (work_id) REFERENCES tb_work(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 每篇视频草稿保留最近一次上传会话，替换成功后再更新正式视频。
+CREATE TABLE tb_work_video_upload (
+    work_id BIGINT UNSIGNED PRIMARY KEY,
+    upload_id VARCHAR(128) NOT NULL,
+    object_key VARCHAR(512) NOT NULL,
+    file_size BIGINT NOT NULL,
+    fingerprint CHAR(64) NOT NULL,
+    completed BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (work_id) REFERENCES tb_work(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Table structure for table `tb_work_comments`
 --
 
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `tb_blog_comments` (
+CREATE TABLE `tb_work_comments` (
                                     `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键',
                                     `user_id` bigint unsigned NOT NULL COMMENT '用户id',
-                                    `blog_id` bigint unsigned NOT NULL COMMENT '探店id',
+                                    `work_id` bigint unsigned NOT NULL COMMENT '作品 ID',
                                     `parent_id` bigint unsigned NOT NULL COMMENT '关联的1级评论id，如果是一级评论，则值为0',
                                     `answer_id` bigint unsigned NOT NULL COMMENT '回复的评论id',
                                     `content` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '回复的内容',
@@ -83,42 +108,42 @@ CREATE TABLE `tb_blog_comments` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Table structure for table `tb_blog_favorite`
+-- Table structure for table `tb_work_favorite`
 --
 
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `tb_blog_favorite` (
+CREATE TABLE `tb_work_favorite` (
                                     `id` bigint unsigned NOT NULL AUTO_INCREMENT,
                                     `user_id` bigint unsigned NOT NULL,
-                                    `blog_id` bigint unsigned NOT NULL,
+                                    `work_id` bigint unsigned NOT NULL,
                                     `state` tinyint NOT NULL DEFAULT '1' COMMENT '1=当前收藏，0=已取消',
                                     `create_time` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
                                     `update_time` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                                     PRIMARY KEY (`id`),
-                                    UNIQUE KEY `uk_blog_favorite_user_blog` (`user_id`,`blog_id`),
-                                    KEY `idx_blog_favorite_user_state_time` (`user_id`,`state`,`update_time`,`id`),
-                                    KEY `idx_blog_favorite_blog_state_time` (`blog_id`,`state`,`update_time`,`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+                                    UNIQUE KEY `uk_work_favorite_user_work` (`user_id`,`work_id`),
+                                    KEY `idx_work_favorite_user_state_time` (`user_id`,`state`,`update_time`,`id`),
+                                    KEY `idx_work_favorite_work_state_time` (`work_id`,`state`,`update_time`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Table structure for table `tb_blog_like`
+-- Table structure for table `tb_work_like`
 --
 
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `tb_blog_like` (
+CREATE TABLE `tb_work_like` (
                                 `id` bigint unsigned NOT NULL AUTO_INCREMENT,
                                 `user_id` bigint unsigned NOT NULL,
-                                `blog_id` bigint unsigned NOT NULL,
+                                `work_id` bigint unsigned NOT NULL,
                                 `state` tinyint NOT NULL DEFAULT '1' COMMENT '1=当前点赞，0=已取消',
                                 `create_time` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
                                 `update_time` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                                 PRIMARY KEY (`id`),
-                                UNIQUE KEY `uk_blog_like_user_blog` (`user_id`,`blog_id`),
-                                KEY `idx_blog_like_user_state_time` (`user_id`,`state`,`update_time`,`id`),
-                                KEY `idx_blog_like_blog_state_time` (`blog_id`,`state`,`update_time`,`id`)
+                                UNIQUE KEY `uk_work_like_user_work` (`user_id`,`work_id`),
+                                KEY `idx_work_like_user_state_time` (`user_id`,`state`,`update_time`,`id`),
+                                KEY `idx_work_like_work_state_time` (`work_id`,`state`,`update_time`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

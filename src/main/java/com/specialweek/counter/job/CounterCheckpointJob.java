@@ -1,8 +1,8 @@
 package com.specialweek.counter.job;
 
-import com.specialweek.blog.mapper.BlogMapper;
+import com.specialweek.work.mapper.WorkMapper;
 import com.specialweek.product.mapper.ProductMapper;
-import com.specialweek.blog.service.BlogFeedService;
+import com.specialweek.work.service.WorkFeedService;
 import com.specialweek.counter.service.CounterService;
 import com.specialweek.counter.util.RedisScanUtil;
 import lombok.extern.slf4j.Slf4j;
@@ -20,15 +20,14 @@ import java.util.Map;
 @Component
 public class CounterCheckpointJob {
 
-    private static final String DIRTY_PATTERN = "dirty:v1:*";
-    private static final String ENTITY_BLOG = "blog";
+    private static final String ENTITY_WORK = "work";
 
     private final StringRedisTemplate redis;
     private final DefaultRedisScript<Long> dirtyConfirmScript;
     private final CounterService counterService;
-    private final BlogMapper blogMapper;
+    private final WorkMapper workMapper;
     private final ProductMapper productMapper;
-    private final BlogFeedService blogFeedService;
+    private final WorkFeedService workFeedService;
 
     @Value("${queyue.counter.checkpoint-batch:200}")
     private int batchSize;
@@ -38,36 +37,44 @@ public class CounterCheckpointJob {
      * @param redis
      * @param counterDirtyConfirmScript
      * @param counterService
-     * @param blogMapper
+     * @param workMapper
      * @param productMapper
-     * @param blogFeedService
+     * @param workFeedService
      */
     public CounterCheckpointJob(
             StringRedisTemplate redis,
             @Qualifier("counterDirtyConfirmScript") DefaultRedisScript<Long> counterDirtyConfirmScript,
             CounterService counterService,
-            BlogMapper blogMapper,
+            WorkMapper workMapper,
             ProductMapper productMapper,
-            BlogFeedService blogFeedService) {
+            WorkFeedService workFeedService) {
         this.redis = redis;
         this.dirtyConfirmScript = counterDirtyConfirmScript;
         this.counterService = counterService;
-        this.blogMapper = blogMapper;
+        this.workMapper = workMapper;
         this.productMapper = productMapper;
-        this.blogFeedService = blogFeedService;
+        this.workFeedService = workFeedService;
     }
 
     /**
-     * 批量将博客和商品的 Redis 脏计数同步到数据库。
+     * 批量将作品和商品的 Redis 脏计数同步到数据库。
      */
     @Scheduled(fixedDelayString = "${queyue.counter.checkpoint-ms:30000}",
             initialDelayString = "${queyue.counter.checkpoint-initial-ms:15000}")
     public void checkpoint() {
         int batch = Math.max(1, batchSize);
-        List<String> dirtyKeys = RedisScanUtil.scanKeysOrEmpty(redis, DIRTY_PATTERN, batch);
+        checkpoint(ENTITY_WORK, batch);
+        checkpoint("product", batch);
+    }
+
+    /**
+     * 同步当前类型的待回写计数。
+     */
+    private void checkpoint(String entityType, int batch) {
+        List<String> dirtyKeys = RedisScanUtil.scanKeysOrEmpty(redis, "dirty:v1:" + entityType + ":*", batch);
         for (String dirtyKey : dirtyKeys) {
             String[] parts = dirtyKey.split(":", 4);
-            if (parts.length < 4 || (!ENTITY_BLOG.equals(parts[2]) && !"product".equals(parts[2]))) {
+            if (parts.length < 4) {
                 log.warn("无法解析脏版本 key，跳过: {}", dirtyKey);
                 continue;
             }
@@ -104,8 +111,8 @@ public class CounterCheckpointJob {
             return false;
         }
         try {
-            if (ENTITY_BLOG.equals(entityType)) {
-                blogMapper.updateCounterCheckpoint(
+            if (ENTITY_WORK.equals(entityType)) {
+                workMapper.updateCounterCheckpoint(
                         entityIdAsLong,
                         clampInt(counts.getOrDefault("like", 0L)),
                         clampInt(counts.getOrDefault("fav", 0L)));

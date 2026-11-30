@@ -1,6 +1,6 @@
 package com.specialweek.counter.service;
 
-import com.specialweek.counter.dto.BlogFlags;
+import com.specialweek.counter.dto.WorkFlags;
 import com.specialweek.counter.schema.BitmapShard;
 import com.specialweek.counter.schema.CounterKeys;
 import org.springframework.data.redis.core.RedisCallback;
@@ -15,7 +15,7 @@ import java.util.Map;
 @Component
 public class BitmapStateReader {
 
-    private static final String ENTITY_TYPE = "blog";
+    private static final String ENTITY_TYPE = "work";
 
     private final StringRedisTemplate redis;
 
@@ -23,22 +23,22 @@ public class BitmapStateReader {
         this.redis = redis;
     }
 
-    public Map<Long, BlogFlags> getFlagsBatch(List<Long> blogIds, long userId) {
-        Map<Long, BlogFlags> result = new LinkedHashMap<>();
-        if (blogIds == null || blogIds.isEmpty()) {
+    public Map<Long, WorkFlags> getFlagsBatch(List<Long> workIds, long userId) {
+        Map<Long, WorkFlags> result = new LinkedHashMap<>();
+        if (workIds == null || workIds.isEmpty()) {
             return result;
         }
-        List<Long> distinct = blogIds.stream().distinct().toList();
+        List<Long> distinct = workIds.stream().distinct().toList();
         long chunk = BitmapShard.chunkOf(userId);
         long bit = BitmapShard.bitOf(userId);
 
         List<Object> values = redis.executePipelined((RedisCallback<Object>) connection -> {
-            for (Long blogId : distinct) {
+            for (Long workId : distinct) {
                 connection.stringCommands().getBit(
-                        CounterKeys.bitmapKey("like", ENTITY_TYPE, String.valueOf(blogId), chunk)
+                        CounterKeys.bitmapKey("like", ENTITY_TYPE, String.valueOf(workId), chunk)
                                 .getBytes(StandardCharsets.UTF_8), bit);
                 connection.stringCommands().getBit(
-                        CounterKeys.bitmapKey("fav", ENTITY_TYPE, String.valueOf(blogId), chunk)
+                        CounterKeys.bitmapKey("fav", ENTITY_TYPE, String.valueOf(workId), chunk)
                                 .getBytes(StandardCharsets.UTF_8), bit);
             }
             return null;
@@ -49,7 +49,7 @@ public class BitmapStateReader {
         for (int i = 0; i < distinct.size(); i++) {
             boolean liked = toBoolean(i * 2 < values.size() ? values.get(i * 2) : null);
             boolean favorited = toBoolean(i * 2 + 1 < values.size() ? values.get(i * 2 + 1) : null);
-            result.put(distinct.get(i), new BlogFlags(liked, favorited));
+            result.put(distinct.get(i), new WorkFlags(liked, favorited));
         }
         return result;
     }

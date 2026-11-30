@@ -2,8 +2,9 @@ package com.specialweek.storage.api;
 
 import cn.hutool.core.lang.UUID;
 import cn.hutool.core.util.StrUtil;
-import com.specialweek.blog.domain.Blog;
-import com.specialweek.blog.service.IBlogService;
+import com.specialweek.work.domain.Work;
+import com.specialweek.work.domain.WorkType;
+import com.specialweek.work.service.IWorkService;
 import com.specialweek.common.web.Result;
 import com.specialweek.storage.OssStorageService;
 import com.specialweek.storage.dto.ConfirmRequest;
@@ -24,39 +25,42 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/storage")
 public class StorageController {
 
     @Resource
     private OssStorageService ossStorageService;
 
     @Resource
-    private IBlogService blogService;
+    private IWorkService workService;
 
     /**
-     * 生成博客图片、封面、正文预签名。
+     * 生成作品图片、封面和正文的上传地址。
      */
-    @PostMapping("/presign")
+    @PostMapping("/works/{workId}/media/presign")
     public Result presign(
+            @PathVariable long workId,
             @RequestBody PresignRequest request,
             @AuthenticationPrincipal Jwt jwt
     ) {
         long userId = Long.parseLong(jwt.getSubject());
 
-        long postId;
-        try {
-            postId = Long.parseLong(request.getPostId());
-        } catch (NumberFormatException e) {
-            return Result.fail("postId 非法");
-        }
-
-        Blog post = blogService.getById(postId);
+        Work post = workService.getById(workId);
         if (post == null
                 || !Long.valueOf(userId).equals(post.getUserId())) {
             return Result.fail("草稿不存在或无权限");
         }
 
         String scene = request.getScene();
+        if (!Integer.valueOf(0).equals(post.getStatus()) && !Integer.valueOf(4).equals(post.getStatus())) return Result.fail("请先保存草稿");
+        if (!"work_image".equals(scene) && !"work_content".equals(scene) && !"work_cover".equals(scene)) {
+            return Result.fail("作品上传类型不支持");
+        }
+        if (StrUtil.isNotBlank(request.getExt()) && !request.getExt().matches("\\.?[A-Za-z0-9]{1,10}")) {
+            return Result.fail("文件拓展名非法");
+        }
+        if (post.getWorkType() == WorkType.VIDEO && !"work_cover".equals(scene)) {
+            return Result.fail("视频草稿只支持在这里上传封面");
+        }
         String ext = normalizeExt(
                 request.getExt(),
                 request.getContentType(),
@@ -65,16 +69,16 @@ public class StorageController {
 
         String objectKey;
 
-        if ("blog_content".equals(scene)) {
-            objectKey = "unconfirmed/"
-                    + postId
-                    + "/content"
+        if ("work_content".equals(scene)) {
+            objectKey = "unconfirmed/works/"
+                    + workId
+                    + "/content." + UUID.randomUUID()
                     + ext;
 
-        } else if ("blog_cover".equals(scene)) {
-            objectKey = "unconfirmed/"
-                    + postId
-                    + "/cover"
+        } else if ("work_cover".equals(scene)) {
+            objectKey = "unconfirmed/works/"
+                    + workId
+                    + "/cover." + UUID.randomUUID()
                     + ext;
 
         } else {
@@ -82,8 +86,8 @@ public class StorageController {
                     .ofPattern("yyyyMMdd")
                     .format(LocalDate.now());
 
-            objectKey = "unconfirmed/"
-                    + postId
+            objectKey = "unconfirmed/works/"
+                    + workId
                     + "/images/"
                     + date
                     + "/"
@@ -116,28 +120,28 @@ public class StorageController {
     }
 
     /**
-     * 博客提交确认接口。
+     * 确认作品图片、封面和正文。
      */
-    @PostMapping("/confirm")
+    @PostMapping("/works/{workId}/media/confirm")
     public Result confirm(
+            @PathVariable long workId,
             @RequestBody ConfirmRequest request,
             @AuthenticationPrincipal Jwt jwt
     ) {
         long userId = Long.parseLong(jwt.getSubject());
 
-        long postId;
-        try {
-            postId = Long.parseLong(request.getPostId());
-        } catch (NumberFormatException e) {
-            return Result.fail("postId 非法");
-        }
-
-        Blog post = blogService.getById(postId);
+        Work post = workService.getById(workId);
         if (post == null
                 || !Long.valueOf(userId).equals(post.getUserId())) {
             return Result.fail("草稿不存在或无权限");
         }
 
+        if (!Integer.valueOf(0).equals(post.getStatus()) && !Integer.valueOf(4).equals(post.getStatus())) return Result.fail("请先保存草稿");
+        if (post.getWorkType() == WorkType.VIDEO
+                && (StrUtil.isNotBlank(request.getContentKey())
+                || (request.getImageKeys() != null && !request.getImageKeys().isEmpty()))) {
+            return Result.fail("视频草稿只支持在这里确认封面");
+        }
         ConfirmResponse response = new ConfirmResponse();
 
         List<ConfirmedObject> images = new ArrayList<>();
@@ -149,7 +153,7 @@ public class StorageController {
                 }
 
                 ConfirmedObject confirmed =
-                        confirmBlogObject(postId, key, "images/");
+                        confirmWorkObject(workId, key, "images/");
 
                 if (confirmed == null) {
                     return Result.fail("imageKey 非法");
@@ -163,8 +167,8 @@ public class StorageController {
 
         if (StrUtil.isNotBlank(request.getCoverKey())) {
             ConfirmedObject confirmed =
-                    confirmBlogObject(
-                            postId,
+                    confirmWorkObject(
+                            workId,
                             request.getCoverKey(),
                             "cover"
                     );
@@ -178,8 +182,8 @@ public class StorageController {
 
         if (StrUtil.isNotBlank(request.getContentKey())) {
             ConfirmedObject confirmed =
-                    confirmBlogObject(
-                            postId,
+                    confirmWorkObject(
+                            workId,
                             request.getContentKey(),
                             "content."
                     );
@@ -197,7 +201,7 @@ public class StorageController {
     /**
      * 商铺图片预签名。
      */
-    @PostMapping("/presign/shop-image")
+    @PostMapping("/storage/presign/shop-image")
     public Result presignShopImage(
             @RequestBody PresignRequest request,
             @AuthenticationPrincipal Jwt jwt
@@ -215,7 +219,7 @@ public class StorageController {
     /**
      * 商品图片预签名。
      */
-    @PostMapping("/presign/product-image")
+    @PostMapping("/storage/presign/product-image")
     public Result presignProductImage(
             @RequestBody PresignRequest request,
             @AuthenticationPrincipal Jwt jwt
@@ -282,18 +286,18 @@ public class StorageController {
     }
 
     /**
-     * 博客临时对象复制到正式区。
+     * 将作品临时文件复制到正式路径。
      */
-    private ConfirmedObject confirmBlogObject(
-            long postId,
+    private ConfirmedObject confirmWorkObject(
+            long workId,
             String key,
             String segment
     ) {
         String formalPrefix =
-                "blogs/" + postId + "/" + segment;
+                "works/" + workId + "/" + segment;
 
         String temporaryPrefix =
-                "unconfirmed/" + postId + "/" + segment;
+                "unconfirmed/works/" + workId + "/" + segment;
 
         if (key.startsWith(formalPrefix)) {
             return new ConfirmedObject(
@@ -304,7 +308,8 @@ public class StorageController {
 
         if (key.startsWith(temporaryPrefix)) {
             String target =
-                    "blogs/" + key.substring("unconfirmed/".length());
+                    formalPrefix + (segment.endsWith("/") || segment.endsWith(".") ? "" : ".")
+                    + UUID.randomUUID() + key.substring(key.lastIndexOf('.'));
 
             ossStorageService.copyObject(key, target);
 
@@ -330,7 +335,7 @@ public class StorageController {
                 ? ""
                 : contentType;
 
-        if ("blog_content".equals(scene)) {
+        if ("work_content".equals(scene)) {
             return switch (type) {
                 case "text/markdown" -> ".md";
                 case "text/html" -> ".html";

@@ -84,8 +84,7 @@ public class SecurityConfig {
                                 "/product/feed",
                                 "/product/*",
                                 "/product/list/*",
-                                "/blog/hot",
-                                "/blog/detail/*"
+                                "/works/hot", "/works/of/user", "/works/{id:[0-9]+}"
                         ).permitAll()
                         .requestMatchers(HttpMethod.POST, "/merchant/shop-applications").authenticated()
                         .requestMatchers(HttpMethod.GET, "/merchant/shop-applications/mine").authenticated()

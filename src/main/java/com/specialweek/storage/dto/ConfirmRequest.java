@@ -10,7 +10,6 @@ import java.util.List;
 @Data
 public class ConfirmRequest {
 
-    private String postId;
 
     private List<String> imageKeys;
 

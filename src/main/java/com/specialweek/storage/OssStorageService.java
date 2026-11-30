@@ -27,6 +27,9 @@ public class OssStorageService {
     @Resource
     private OSS oss;
 
+    @Resource(name = "playbackOss")
+    private OSS playbackOss;
+
     /**
      * 上传用户头型
      * @param userId
@@ -93,6 +96,29 @@ public class OssStorageService {
         return StrUtil.removeSuffix(props.getPublicUrl(), "/")
                 + "/"
                 + objectKey;
+    }
+
+    /**
+     * 生成视频播放地址。
+     */
+    public String videoPlaybackUrl(String objectKey) {
+        if (StrUtil.isBlank(objectKey)) return null;
+        return playbackOss.generatePresignedUrl(props.getBucketName(), objectKey,
+                Date.from(Instant.now().plusSeconds(3600))).toString();
+    }
+
+    /**
+     * 将草稿选中的视频复制到正式目录。
+     */
+    public void promoteVideo(String source, String target) {
+        String bucket = props.getBucketName();
+        if (oss.doesObjectExist(bucket, target)) return;
+        var copy = new com.aliyun.oss.model.CopyObjectRequest(bucket, source, bucket, target);
+        var metadata = new com.aliyun.oss.model.ObjectMetadata();
+        metadata.setObjectAcl(com.aliyun.oss.model.CannedAccessControlList.Private);
+        metadata.setContentType("video/mp4");
+        copy.setNewObjectMetadata(metadata);
+        oss.copyObject(copy);
     }
 
     /**

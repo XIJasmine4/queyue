@@ -40,9 +40,9 @@ class CounterSchemaTest {
 
     @Test
     void keyFormats() {
-        assertEquals("cnt:v1:blog:123", CounterKeys.sdsKey("blog", "123"));
-        assertEquals("bm:like:blog:123:2", CounterKeys.bitmapKey("like", "blog", "123", 2L));
-        assertEquals("agg:v1:blog:123", CounterKeys.aggKey("blog", "123"));
-        assertEquals("dirty:v1:blog:123", CounterKeys.dirtyKey("blog", "123"));
+        assertEquals("cnt:v1:work:123", CounterKeys.sdsKey("work", "123"));
+        assertEquals("bm:like:work:123:2", CounterKeys.bitmapKey("like", "work", "123", 2L));
+        assertEquals("agg:v1:work:123", CounterKeys.aggKey("work", "123"));
+        assertEquals("dirty:v1:work:123", CounterKeys.dirtyKey("work", "123"));
     }
 }

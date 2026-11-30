@@ -15,7 +15,14 @@ public class CacheProperties {
     public static class L2 {
         private PublicCfg publicCfg = new PublicCfg();
         private MineCfg mineCfg = new MineCfg();
-        private BlogDetailCfg blogDetail = new BlogDetailCfg();
+        private WorkDetailCfg workDetail = new WorkDetailCfg();
+        /**
+         * 兼容旧的作品详情缓存配置。
+         */
+        public WorkDetailCfg getBlogDetail() {
+            return workDetail;
+        }
+
         private ProductPublicCfg productPublic = new ProductPublicCfg();
         private ProductMineCfg productMine = new ProductMineCfg();
         private ProductDetailCfg productDetail = new ProductDetailCfg();
@@ -28,7 +35,7 @@ public class CacheProperties {
     }
 
     @Data
-    public static class BlogDetailCfg {
+    public static class WorkDetailCfg {
         private int ttlSeconds = 30;
         private long maxSize = 5000;
     }

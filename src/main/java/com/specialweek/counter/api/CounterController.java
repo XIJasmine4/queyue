@@ -35,6 +35,9 @@ public class CounterController {
     public CountsResponse getCounts(@PathVariable("etype") String entityType,
                                     @PathVariable("eid") String entityId,
                                     @RequestParam(value = "metrics", required = false) String metricsStr) {
+        if (!"work".equals(entityType) && !"product".equals(entityType)) {
+            throw new IllegalArgumentException("不支持的计数类型");
+        }
         List<String> metrics;
         if (metricsStr == null || metricsStr.isBlank()) {
             metrics = new ArrayList<>(CounterSchema.SUPPORTED_METRICS);

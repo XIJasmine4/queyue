@@ -7,9 +7,23 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 public class OssConfig {
+    @org.springframework.context.annotation.Primary
     @Bean(destroyMethod = "shutdown")
     public OSS ossClient(OssProperties props) {
         return new OSSClientBuilder().build(
                 props.getEndpoint(), props.getAccessKeyId(), props.getAccessKeySecret());
+    }
+    /**
+     * 创建视频播放签名客户端。
+     */
+    @Bean(name = "playbackOss", destroyMethod = "shutdown")
+    public OSS playbackClient(OssProperties props) {
+        String endpoint = props.getPlaybackEndpoint();
+        if (endpoint == null || endpoint.isBlank()) {
+            return new OSSClientBuilder().build(props.getEndpoint(), props.getAccessKeyId(), props.getAccessKeySecret());
+        }
+        var config = new com.aliyun.oss.ClientBuilderConfiguration();
+        config.setSupportCname(true);
+        return new OSSClientBuilder().build(endpoint, props.getAccessKeyId(), props.getAccessKeySecret(), config);
     }
 }
