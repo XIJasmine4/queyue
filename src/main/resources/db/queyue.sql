@@ -50,6 +50,7 @@ CREATE TABLE `tb_work` (
                            `favorites` int unsigned NOT NULL DEFAULT '0' COMMENT '收藏数检查点',
                            `comments` int unsigned DEFAULT NULL COMMENT '评论数量',
                            `status` tinyint NOT NULL DEFAULT '0' COMMENT '0=草稿 1=已公开 2=回收站 3=待审核 4=未通过',
+                           `version` BIGINT NOT NULL DEFAULT 0 COMMENT '作品编辑版本',
                            `review_token` char(36) DEFAULT NULL COMMENT '本次送审编号',
                            `cover_url` varchar(512) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '封面图 OSS URL',
                            `publish_time` timestamp NULL DEFAULT NULL COMMENT '发布时间(可选)',

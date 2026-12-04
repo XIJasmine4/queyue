@@ -28,7 +28,7 @@ public class VideoUploadService {
     private final OSS oss;
     private final OssProperties props;
 
-    public record Status(String uploadId, long partSize, int partCount, boolean completed, List<UploadedPart> parts) {}
+    public record Status(String uploadId, long partSize, int partCount, boolean completed, boolean merged, List<UploadedPart> parts) {}
     public record UploadedPart(int partNumber, long size, String etag) {}
     public record SignedPart(int partNumber, String putUrl) {}
 
@@ -56,7 +56,7 @@ public class VideoUploadService {
         metadata.setObjectAcl(CannedAccessControlList.Private);
         String id = oss.initiateMultipartUpload(new InitiateMultipartUploadRequest(bucket(), key, metadata)).getUploadId();
         uploadMapper.saveSession(workId, id, key, request.size(), request.fingerprint());
-        return new Status(id, PART_SIZE, partCount(request.size()), false, List.of());
+        return new Status(id, PART_SIZE, partCount(request.size()), false, false, List.of());
     }
 
     /**
@@ -174,9 +174,10 @@ public class VideoUploadService {
      */
     private Status status(VideoUploadSession session) {
         // 合并后的临时对象可以直接重试 complete，此时 OSS 已关闭分片会话。
-        List<UploadedPart> parts = session.completed() || oss.doesObjectExist(bucket(), session.objectKey())
+        boolean merged = session.completed() || oss.doesObjectExist(bucket(), session.objectKey());
+        List<UploadedPart> parts = merged
                 ? List.of() : uploaded(session);
-        return new Status(session.uploadId(), PART_SIZE, partCount(session.fileSize()), session.completed(), parts);
+        return new Status(session.uploadId(), PART_SIZE, partCount(session.fileSize()), session.completed(), merged, parts);
     }
 
     /**

@@ -52,6 +52,7 @@ public class Work implements Serializable {
     private Integer liked;
     private Integer comments;
     private Integer status;
+    private Long version;
     private LocalDateTime publishTime;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;

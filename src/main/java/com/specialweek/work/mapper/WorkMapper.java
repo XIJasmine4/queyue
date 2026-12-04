@@ -32,8 +32,8 @@ public interface WorkMapper extends BaseMapper<Work> {
                                 @Param("favoriteCount") int favoriteCount);
 
     List<Work> selectFeedOfFollow(@Param("userId") long userId,
-                                  @Param("maxTime") LocalDateTime maxTime,
-                                  @Param("offset") int offset,
+                                  @Param("cursorTime") LocalDateTime cursorTime,
+                                  @Param("cursorId") Long cursorId,
                                   @Param("size") int size);
 
     List<WorkFeedRow> selectHotFeed(@Param("limit") int limit,

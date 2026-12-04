@@ -55,6 +55,20 @@ class VideoUploadServiceTest {
     }
 
     /**
+     * 验证合并后中断时可以继续确认
+     */
+    @Test
+    void mergedObjectCanResumeWithoutListingParts() throws Exception {
+        existingSession(false);
+        when(oss.doesObjectExist("test-bucket", "unconfirmed/videos/8/a.mp4")).thenReturn(true);
+        var status = uploads.progress(8, 2, "upload-a");
+        assertTrue(status.merged());
+        assertFalse(status.completed());
+        assertTrue(status.parts().isEmpty());
+        verify(oss, never()).listParts(any());
+    }
+
+    /**
      * 验证合并后记录上传完成状态
      */
     @Test

@@ -24,9 +24,12 @@
           AND b.user_id IN (
               SELECT f.follow_user_id FROM tb_follow f WHERE f.user_id = #{userId}
           )
-          AND b.publish_time &lt; #{maxTime}
+          <if test="cursorTime != null">
+              AND (b.publish_time &lt; #{cursorTime}
+                  OR (b.publish_time = #{cursorTime} AND b.id &lt; #{cursorId}))
+          </if>
         ORDER BY b.publish_time DESC, b.id DESC
-        LIMIT #{offset}, #{size}
+        LIMIT #{size}
     </select>
 
     <select id="selectHotFeed" resultType="com.specialweek.work.model.WorkFeedRow">
@@ -88,7 +91,7 @@
             t.content_object_key AS contentObjectKey,
             v.video_object_key AS videoObjectKey,
             b.comments,
-            b.status,
+            b.status, b.version,
             b.publish_time AS publishTime,
             b.create_time AS createTime,
             b.update_time AS updateTime,

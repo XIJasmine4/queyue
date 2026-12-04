@@ -21,8 +21,8 @@ class WorkPublishingServiceTest {
      */
 
     private void work(int status) {
-        doReturn(new Work().setId(8L).setWorkType(WorkType.VIDEO).setStatus(status))
-                .when(service).lockOwned(8, 2);
+        doAnswer(call -> new Work().setId(8L).setTitle("标题").setVersion(0L)
+                .setWorkType(WorkType.VIDEO).setStatus(status)).when(service).lockOwned(8, 2);
     }
     /**
      * 创建视频草稿请求
@@ -31,7 +31,7 @@ class WorkPublishingServiceTest {
      */
 
     private WorkDraftRequest change(String uploadId) {
-        return new WorkDraftRequest(8L, WorkType.VIDEO, "标题", null, null, null, null, null, uploadId);
+        return new WorkDraftRequest(8L, WorkType.VIDEO, "标题", null, null, null, null, null, uploadId, 0L);
     }
 
     /**
@@ -57,13 +57,48 @@ class WorkPublishingServiceTest {
     @Test
     void submitEntersReviewAndPendingContentIsLocked() {
         work(0);
+        assertThrows(IllegalArgumentException.class, () -> service.publish(2, 8, 1));
         when(workMapper.hasVideo(8L)).thenReturn(true);
-        service.publish(2, 8);
+        service.publish(2, 8, 0);
         verify(workMapper).submitForReview(8L);
         work(3);
-        service.publish(2, 8);
+        service.publish(2, 8, 0);
         assertThrows(IllegalArgumentException.class, () -> service.save(2, change("")));
         verifyNoInteractions(works, storage);
+    }
+
+    /**
+     * 验证旧页面不能覆盖或提交新草稿
+     */
+    @Test
+    void stalePageCannotSaveOrSubmit() {
+        Work work = new Work().setId(8L).setWorkType(WorkType.VIDEO).setStatus(0).setVersion(0L);
+        doReturn(work).when(service).lockOwned(8, 2);
+        assertEquals(1L, service.save(2, change(null)).version());
+        assertThrows(IllegalArgumentException.class, () -> service.save(2, change("")));
+        assertThrows(IllegalArgumentException.class, () -> service.publish(2, 8, 0));
+        verify(works, times(1)).saveOrUpdate(work);
+        verifyNoInteractions(workMapper, storage);
+    }
+
+    /**
+     * 验证空标题和默认封面的保存与送审
+     */
+    @Test
+    void draftCanOmitTitleAndCoverButSubmissionNeedsTitle() {
+        Work work = new Work().setId(8L).setWorkType(WorkType.IMAGE_TEXT).setStatus(0).setVersion(0L);
+        doReturn(work).when(service).lockOwned(8, 2);
+        var request = new WorkDraftRequest(8L, WorkType.IMAGE_TEXT, "   ", null, "", "first.jpg", null, null, null, 0L);
+        long version = service.save(2, request).version();
+        assertEquals("", work.getCoverUrl());
+        assertEquals("", work.getTitle());
+        assertThrows(IllegalArgumentException.class, () -> service.publish(2, 8, version));
+        work.setTitle("字".repeat(61));
+        assertThrows(IllegalArgumentException.class, () -> service.publish(2, 8, version));
+        work.setTitle("字".repeat(60));
+        when(workMapper.hasImageText(8L)).thenReturn(true);
+        service.publish(2, 8, version);
+        verify(workMapper).submitForReview(8L);
     }
 
     /**

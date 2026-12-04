@@ -2,6 +2,7 @@ package com.specialweek.common.web;
 
 import lombok.Data;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -11,6 +12,7 @@ import java.util.List;
 @Data
 public class ScrollResult {
     private List<?> list;
-    private Long minTime;
-    private Integer offset;
+    private LocalDateTime cursorTime;
+    private Long cursorId;
+    private boolean hasMore;
 }

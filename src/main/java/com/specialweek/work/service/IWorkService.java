@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import com.specialweek.common.web.Result;
 import com.specialweek.common.web.ScrollResult;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -25,7 +26,7 @@ public interface IWorkService extends IService<Work> {
 
     Result delete(long userid, long id);
 
-    ScrollResult queryFeedOfFollow(long userId, long lastIdMillis, int offset);
+    ScrollResult queryFeedOfFollow(long userId, LocalDateTime cursorTime, Long cursorId);
 
     List<Work> deletelist(long userId, Integer current, int maxPageSize);
 

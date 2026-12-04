@@ -24,6 +24,7 @@ import com.specialweek.storage.OssStorageService;
 import com.specialweek.user.domain.User;
 import com.specialweek.user.service.IUserService;
 import jakarta.annotation.Resource;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.apache.ibatis.annotations.Param;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -157,17 +158,17 @@ public class WorkController {
 
     /**
      * 查看我关注的人的work
-     * @param lastId
-     * @param offset
+     * @param cursorTime
+     * @param cursorId
      * @param jwt
      * @return
      */
     @GetMapping("/of/follow")
-    public Result queryWorkOfFollow(@RequestParam("lastId") Long lastId,
-                                    @RequestParam(value = "offset", defaultValue = "0") Integer offset,
+    public Result queryWorkOfFollow(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime cursorTime,
+                                    @RequestParam(required = false) Long cursorId,
                                     @AuthenticationPrincipal Jwt jwt) {
         long userId = Long.parseLong(jwt.getSubject());
-        ScrollResult scroll = workService.queryFeedOfFollow(userId, lastId, offset);
+        ScrollResult scroll = workService.queryFeedOfFollow(userId, cursorTime, cursorId);
         List<Work> records = toWorkList(scroll.getList());
         overlayAuthorInfo(records);
         overlayCounts(records);
@@ -207,23 +208,25 @@ public class WorkController {
             type = RateLimiter.LimitType.USER
     )
     public Result saveDraft(@RequestBody WorkDraftRequest request, @AuthenticationPrincipal Jwt jwt) {
-        long id = publishing.save(Long.parseLong(jwt.getSubject()), request);
+        var saved = publishing.save(Long.parseLong(jwt.getSubject()), request);
+        long id = saved.id();
         workDetailService.invalidate(id);
         workFeedService.invalidateCache(id);
         workFeedService.contentsChanged();
-        return Result.ok(id);
+        return Result.ok(saved);
     }
 
 
     /**
      * 提交作品审核
+     * @param version
      * @param id
      * @param jwt
      * @return
      */
     @PutMapping("/{id}/publish")
-    public Result publish(@PathVariable("id") Long id, @AuthenticationPrincipal Jwt jwt) {
-        publishing.publish(Long.parseLong(jwt.getSubject()), id);
+    public Result publish(@PathVariable("id") Long id, @RequestParam long version, @AuthenticationPrincipal Jwt jwt) {
+        publishing.publish(Long.parseLong(jwt.getSubject()), id, version);
         workDetailService.invalidate(id);
         workFeedService.invalidateCache(id);
         workFeedService.contentsChanged();
@@ -343,7 +346,7 @@ public class WorkController {
         work.setFollowed(false);
     }
 
-    @SuppressWarnings("unchecked")
+
     private static List<Work> toWorkList(List<?> list) {
         if (list == null) {
             return new ArrayList<>();

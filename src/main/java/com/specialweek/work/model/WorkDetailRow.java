@@ -16,6 +16,7 @@ public class WorkDetailRow {
     private String contentObjectKey;
     private Integer comments;
     private Integer status;
+    private Long version;
     private LocalDateTime publishTime;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;

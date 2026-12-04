@@ -26,7 +26,7 @@ import java.util.concurrent.ThreadLocalRandom;
 @Slf4j
 @Service
 public class WorkDetailServiceImpl implements WorkDetailService {
-    private static final int LAYOUT_VERSION = 2;
+    private static final int LAYOUT_VERSION = 3;
     private static final String NULL_VALUE = "__null__";
 
     private final WorkMapper workMapper;
@@ -181,7 +181,7 @@ public class WorkDetailServiceImpl implements WorkDetailService {
         return new WorkDetailResponse(
                 row.getId(), row.getUserId(), row.getTitle(),
                 row.getDescription(), row.getVideoObjectKey(), row.getWorkType(), row.getImages(), row.getCoverUrl(),row.getContentObjectKey(),
-                contentUrl, row.getComments(), row.getStatus(),
+                contentUrl, row.getComments(), row.getStatus(), row.getVersion(),
                 row.getPublishTime(), row.getCreateTime(), row.getUpdateTime(),
                 row.getName(), row.getIcon(),
                 0L, 0L, false, false, false);
@@ -214,7 +214,7 @@ public class WorkDetailServiceImpl implements WorkDetailService {
         return new WorkDetailResponse(
                 base.id(), base.userId(), base.title(), base.description(),
                 ossStorageService.videoPlaybackUrl(base.videoUrl()), base.workType(), base.images(), base.coverUrl(), base.contentObjectKey(), base.contentUrl(),
-                base.comments(), base.status(), base.publishTime(),
+                base.comments(), base.status(), base.version(), base.publishTime(),
                 base.createTime(), base.updateTime(), base.name(), base.icon(),
                 liked, favorites, isLike, faved, followed);
     }

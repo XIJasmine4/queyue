@@ -15,6 +15,7 @@ public record WorkDetailResponse(
         String contentUrl,
         Integer comments,
         Integer status,
+        Long version,
         LocalDateTime publishTime,
         LocalDateTime createTime,
         LocalDateTime updateTime,

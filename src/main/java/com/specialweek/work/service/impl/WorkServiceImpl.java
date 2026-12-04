@@ -16,9 +16,7 @@ import jakarta.annotation.Resource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 
@@ -65,34 +63,19 @@ public class WorkServiceImpl extends ServiceImpl<WorkMapper, Work> implements IW
     }
 
     @Override
-    public ScrollResult queryFeedOfFollow(long userId, long lastIdMillis, int offset) {
-        LocalDateTime maxTime = LocalDateTime.ofInstant(
-                Instant.ofEpochMilli(lastIdMillis), ZoneId.systemDefault());
-        List<Work> records = baseMapper.selectFeedOfFollow(
-                userId, maxTime, Math.max(0, offset), SystemConstants.MAX_PAGE_SIZE);
-
+    public ScrollResult queryFeedOfFollow(long userId, LocalDateTime cursorTime, Long cursorId) {
+        if ((cursorTime == null) != (cursorId == null)) throw new IllegalArgumentException("翻页位置不完整");
+        int size = SystemConstants.MAX_PAGE_SIZE;
+        List<Work> rows = baseMapper.selectFeedOfFollow(userId, cursorTime, cursorId, size + 1);
         ScrollResult result = new ScrollResult();
-        if (records == null || records.isEmpty()) {
-            result.setList(List.of());
-            return result;
+        result.setHasMore(rows.size() > size);
+        List<Work> page = result.isHasMore() ? rows.subList(0, size) : rows;
+        result.setList(page);
+        if (!page.isEmpty()) {
+            Work last = page.get(page.size() - 1);
+            result.setCursorTime(last.getPublishTime());
+            result.setCursorId(last.getId());
         }
-
-        Work last = records.get(records.size() - 1);
-        long minTime = last.getPublishTime() == null
-                ? lastIdMillis
-                : last.getPublishTime().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-        int sameCount = 1;
-        for (int i = records.size() - 2; i >= 0; i--) {
-            Work b = records.get(i);
-            if (b.getPublishTime() != null && b.getPublishTime().equals(last.getPublishTime())) {
-                sameCount++;
-            } else {
-                break;
-            }
-        }
-        result.setList(records);
-        result.setMinTime(minTime);
-        result.setOffset(sameCount);
         return result;
     }
 

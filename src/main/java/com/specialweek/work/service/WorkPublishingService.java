@@ -13,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class WorkPublishingService {
+    public record SavedDraft(long id, long version) {}
+
     private final IWorkService works;
     private final WorkMapper workMapper;
     private final OssStorageService storage;
@@ -37,7 +39,7 @@ public class WorkPublishingService {
      * @return
      */
     @Transactional
-    public long save(long userId, WorkDraftRequest request) {
+    public SavedDraft save(long userId, WorkDraftRequest request) {
         Work work = request.id() == null ? new Work() : lockOwned(request.id(), userId);
         if (Integer.valueOf(2).equals(work.getStatus())) throw new IllegalArgumentException("请先恢复作品");
         if (Integer.valueOf(3).equals(work.getStatus())) throw new IllegalArgumentException("请等待作品审核完成");
@@ -45,20 +47,21 @@ public class WorkPublishingService {
             if (request.workType() == null) throw new IllegalArgumentException("请选择作品类型");
             work.setWorkType(request.workType());
             work.setUserId(userId);
+            work.setVersion(0L);
         } else if (request.workType() != null && request.workType() != work.getWorkType()) {
             throw new IllegalArgumentException("草稿类型不能修改");
         }
 
-        if (request.title() != null) work.setTitle(request.title());
+        if (work.getId() != null) {
+            checkVersion(work, request.version());
+            work.setVersion(work.getVersion() + 1);
+        }
+        if (request.title() != null) work.setTitle(request.title().strip());
         if (request.description() != null) work.setDescription(request.description());
         if (StrUtil.isBlank(work.getDescription()) && StrUtil.isNotBlank(request.contentText())) {
             work.setDescription(StrUtil.subPre(request.contentText().trim(), 50));
         }
         if (request.coverUrl() != null) work.setCoverUrl(request.coverUrl());
-        if (work.getWorkType() == WorkType.IMAGE_TEXT && StrUtil.isBlank(work.getCoverUrl())
-                && StrUtil.isNotBlank(request.images())) {
-            work.setCoverUrl(request.images().split(",", 2)[0].trim());
-        }
 
         work.setStatus(0);
         works.saveOrUpdate(work);
@@ -69,7 +72,7 @@ public class WorkPublishingService {
         } else if (request.videoUploadId() != null) {
             saveVideo(work.getId(), request.videoUploadId());
         }
-        return work.getId();
+        return new SavedDraft(work.getId(), work.getVersion());
     }
 
     /**
@@ -90,17 +93,32 @@ public class WorkPublishingService {
     }
 
     /**
+     * 校验编辑时的作品版本
+     * @param work
+     * @param version
+     */
+    private void checkVersion(Work work, Long version) {
+        if (!work.getVersion().equals(version)) {
+            throw new IllegalArgumentException("草稿版本已变化，请保留当前修改并重新打开作品");
+        }
+    }
+
+    /**
      * 校验内容并提交审核
      * @param userId
      * @param id
+     * @param version
      */
     @Transactional
-    public void publish(long userId, long id) {
+    public void publish(long userId, long id, long version) {
         Work work = lockOwned(id, userId);
+        checkVersion(work, version);
         if (Integer.valueOf(1).equals(work.getStatus()) || Integer.valueOf(3).equals(work.getStatus())) return;
         if (!Integer.valueOf(0).equals(work.getStatus()) && !Integer.valueOf(4).equals(work.getStatus())) {
             throw new IllegalArgumentException("只能提交草稿或退回的作品");
         }
+        if (StrUtil.isBlank(work.getTitle())) throw new IllegalArgumentException("请填写标题");
+        if (work.getTitle().length() > 60) throw new IllegalArgumentException("标题最多 60 个字符");
         boolean hasContent = work.getWorkType() == WorkType.VIDEO
                 ? workMapper.hasVideo(id) : workMapper.hasImageText(id);
         if (!hasContent) {
