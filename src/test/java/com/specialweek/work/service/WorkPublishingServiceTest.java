@@ -4,6 +4,7 @@ import com.specialweek.work.api.dto.WorkDraftRequest;
 import com.specialweek.work.domain.Work;
 import com.specialweek.work.domain.WorkType;
 import com.specialweek.storage.OssStorageService;
+import com.specialweek.storage.video.VideoUploadStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import com.specialweek.storage.WorkMedia;
@@ -19,7 +20,8 @@ class WorkPublishingServiceTest {
     private final WorkMapper workMapper = mock(WorkMapper.class);
     private final IWorkService works = mock(IWorkService.class);
     private final OssStorageService storage = mock(OssStorageService.class);
-    private final WorkPublishingService service = spy(new WorkPublishingService(works, workMapper, storage));
+    private final VideoUploadStore sessions = mock(VideoUploadStore.class);
+    private final WorkPublishingService service = spy(new WorkPublishingService(works, workMapper, storage, sessions));
     @BeforeEach
     void setup() {
         when(works.updateById(any(Work.class))).thenReturn(true);
@@ -54,10 +56,12 @@ class WorkPublishingServiceTest {
         verifyNoInteractions(workMapper, storage);
         service.save(2, change(""));
         verify(workMapper).deleteVideoBinding(8L);
-        when(workMapper.selectCompletedVideoKey(2L, "upload")).thenReturn("unconfirmed/videos/users/2/new.mp4");
+        verifyNoInteractions(sessions);
+        when(sessions.completedVideoKey(2L, "upload")).thenReturn("unconfirmed/videos/users/2/new.mp4");
         service.save(2, change("upload"));
         verify(storage).promoteVideo("unconfirmed/videos/users/2/new.mp4", "works/8/videos/new.mp4");
         verify(workMapper).saveVideoBinding(8L, "works/8/videos/new.mp4");
+        when(sessions.completedVideoKey(2L, "outdated")).thenThrow(new IllegalArgumentException("上传会话已过期"));
         assertThrows(IllegalArgumentException.class, () -> service.save(2, change("outdated")));
     }
 

@@ -5,11 +5,9 @@ import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSException;
 import com.aliyun.oss.model.*;
 import com.specialweek.storage.config.OssProperties;
-import lombok.RequiredArgsConstructor;
-import com.specialweek.work.mapper.VideoUploadMapper;
 import com.specialweek.work.model.VideoUploadSession;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -20,7 +18,7 @@ import java.util.*;
 public class VideoUploadService {
     private static final long PART_SIZE = 5 * 1024 * 1024;
     private static final long MAX_SIZE = 50 * 1024 * 1024;
-    private final VideoUploadMapper uploadMapper;
+    private final VideoUploadStore sessions;
     private final OSS oss;
     private final OssProperties props;
 
@@ -34,13 +32,13 @@ public class VideoUploadService {
      * @param request
      * @return
      */
-    @Transactional
     public Status start(long uid, VideoUploadController.Start request) {
         if (!"video/mp4".equals(request.contentType()) || request.size() <= 0 || request.size() > MAX_SIZE
                 || request.fingerprint() == null || !request.fingerprint().matches("[0-9a-f]{64}")) {
             throw new IllegalArgumentException("请选择 50 MiB 以内的 MP4，并提供小写 SHA-256 文件指纹");
         }
-        VideoUploadSession old = uploadMapper.resumable(uid, request.fingerprint(), request.size());
+        String previousId = sessions.resumeId(uid, request.fingerprint(), request.size());
+        VideoUploadSession old = previousId == null ? null : sessions.find(uid, previousId);
         if (old != null) {
             try {
                 if (!old.completed() || oss.doesObjectExist(bucket(), old.objectKey())) return status(old);
@@ -48,13 +46,17 @@ public class VideoUploadService {
                 if (!"NoSuchUpload".equals(ex.getErrorCode())) throw ex;
             }
         }
-        uploadMapper.removeExpired(uid);
         String key = "unconfirmed/videos/users/" + uid + "/" + UUID.randomUUID() + ".mp4";
         ObjectMetadata metadata = new ObjectMetadata();
         metadata.setContentType("video/mp4");
         metadata.setObjectAcl(CannedAccessControlList.Private);
         String id = oss.initiateMultipartUpload(new InitiateMultipartUploadRequest(bucket(), key, metadata)).getUploadId();
-        uploadMapper.saveSession(uid, id, key, request.size(), request.fingerprint());
+        var session = new VideoUploadSession(id, key, request.size(), request.fingerprint(), false);
+        String activeId = sessions.saveSession(uid, session, previousId);
+        if (!id.equals(activeId)) {
+            oss.abortMultipartUpload(new AbortMultipartUploadRequest(bucket(), key, id));
+            return progress(uid, activeId);
+        }
         return new Status(id, PART_SIZE, partCount(request.size()), false, false, List.of());
     }
 
@@ -65,7 +67,7 @@ public class VideoUploadService {
      * @return
      */
     public Status progress(long uid, String id) {
-        return status(requireSession(uid, id, false));
+        return status(requireSession(uid, id));
     }
 
     /**
@@ -76,7 +78,7 @@ public class VideoUploadService {
      * @return
      */
     public List<SignedPart> sign(long uid, String id, List<Integer> numbers) {
-        VideoUploadSession session = requireSession(uid, id, false);
+        VideoUploadSession session = requireSession(uid, id);
         if (session.completed() || numbers == null || numbers.isEmpty() || numbers.size() > partCount(session.fileSize())) {
             throw new IllegalArgumentException("上传已完成或分片请求非法");
         }
@@ -99,19 +101,23 @@ public class VideoUploadService {
      * @param id
      * @param receipts
      */
-    @Transactional
     public void complete(long uid, String id, List<VideoUploadController.Part> receipts) {
-        VideoUploadSession session = requireSession(uid, id, true);
-        if (session.completed()) return;
-        if (!oss.doesObjectExist(bucket(), session.objectKey())) {
-            List<PartETag> parts = verifiedParts(session, receipts);
-            oss.completeMultipartUpload(new CompleteMultipartUploadRequest(bucket(), session.objectKey(), id, parts));
+        String token = sessions.lockCompletion(uid, id);
+        try {
+            VideoUploadSession session = requireSession(uid, id);
+            if (session.completed()) return;
+            if (!oss.doesObjectExist(bucket(), session.objectKey())) {
+                List<PartETag> parts = verifiedParts(session, receipts);
+                oss.completeMultipartUpload(new CompleteMultipartUploadRequest(bucket(), session.objectKey(), id, parts));
+            }
+            if (oss.getObjectMetadata(bucket(), session.objectKey()).getContentLength() != session.fileSize()) {
+                throw new IllegalArgumentException("合并后的视频大小与声明不一致");
+            }
+            verifyMp4Header(session.objectKey());
+            sessions.completeSession(uid, id);
+        } finally {
+            sessions.unlockCompletion(uid, id, token);
         }
-        if (oss.getObjectMetadata(bucket(), session.objectKey()).getContentLength() != session.fileSize()) {
-            throw new IllegalArgumentException("合并后的视频大小与声明不一致");
-        }
-        verifyMp4Header(session.objectKey());
-        uploadMapper.completeSession(uid, id);
     }
 
     /**
@@ -187,9 +193,9 @@ public class VideoUploadService {
      */
     private String bucket() { return props.getBucketName(); }
 
-    private VideoUploadSession requireSession(long uid, String id, boolean lock) {
-        VideoUploadSession s = uploadMapper.selectSession(uid, id, lock);
-        if (s == null || !s.uploadId().equals(id) || s.expired()) {
+    private VideoUploadSession requireSession(long uid, String id) {
+        VideoUploadSession s = sessions.find(uid, id);
+        if (s == null) {
             throw new IllegalArgumentException("上传会话不存在或已过期，请重新初始化");
         }
         return s;

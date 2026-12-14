@@ -58,14 +58,6 @@ public interface WorkMapper extends BaseMapper<Work> {
                        @Param("contentKey") String contentKey);
 
     /**
-     * 查询已完成上传的视频键
-     * @param userId
-     * @param uploadId
-     * @return
-     */
-    String selectCompletedVideoKey(@Param("userId") long userId, @Param("uploadId") String uploadId);
-
-    /**
      * 保存作品的视频绑定
      * @param workId
      * @param objectKey

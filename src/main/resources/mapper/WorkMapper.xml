@@ -113,12 +113,6 @@
             content_object_key = COALESCE(#{contentKey}, content_object_key)
     </insert>
 
-    <select id="selectCompletedVideoKey" resultType="string">
-        SELECT object_key FROM tb_work_video_upload
-        WHERE user_id = #{userId} AND upload_id = #{uploadId} AND completed = TRUE
-          AND created_at > CURRENT_TIMESTAMP - INTERVAL 7 DAY FOR UPDATE
-    </select>
-
     <insert id="saveVideoBinding">
         INSERT INTO tb_work_video (work_id, video_object_key) VALUES (#{workId}, #{objectKey})
         ON DUPLICATE KEY UPDATE video_object_key = #{objectKey}

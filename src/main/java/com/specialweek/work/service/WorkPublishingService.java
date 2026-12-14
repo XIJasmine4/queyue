@@ -9,6 +9,7 @@ import com.specialweek.storage.WorkMedia;
 import com.specialweek.storage.dto.ConfirmRequest;
 import com.specialweek.storage.dto.ConfirmResponse;
 import com.specialweek.storage.dto.ConfirmedObject;
+import com.specialweek.storage.video.VideoUploadStore;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import com.specialweek.work.mapper.WorkMapper;
@@ -23,6 +24,7 @@ public class WorkPublishingService {
     private final IWorkService works;
     private final WorkMapper workMapper;
     private final OssStorageService storage;
+    private final VideoUploadStore sessions;
 
     /**
      * 校验归属并锁定作品
@@ -126,8 +128,7 @@ public class WorkPublishingService {
             workMapper.deleteVideoBinding(workId);
             return;
         }
-        String source = workMapper.selectCompletedVideoKey(userId, uploadId);
-        if (source == null) throw new IllegalArgumentException("视频上传记录已失效，请重新选择文件");
+        String source = sessions.completedVideoKey(userId, uploadId);
         String target = "works/" + workId + "/videos/" + source.substring(source.lastIndexOf('/') + 1);
         storage.promoteVideo(source, target);
         workMapper.saveVideoBinding(workId, target);
