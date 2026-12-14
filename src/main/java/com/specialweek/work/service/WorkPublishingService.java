@@ -5,6 +5,11 @@ import com.specialweek.work.api.dto.WorkDraftRequest;
 import com.specialweek.work.domain.Work;
 import com.specialweek.work.domain.WorkType;
 import com.specialweek.storage.OssStorageService;
+import com.specialweek.storage.WorkMedia;
+import com.specialweek.storage.dto.ConfirmRequest;
+import com.specialweek.storage.dto.ConfirmResponse;
+import com.specialweek.storage.dto.ConfirmedObject;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import com.specialweek.work.mapper.WorkMapper;
 import org.springframework.stereotype.Service;
@@ -13,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class WorkPublishingService {
-    public record SavedDraft(long id, long version) {}
+    public record SavedDraft(long id, long version, ConfirmResponse media) {}
 
     private final IWorkService works;
     private final WorkMapper workMapper;
@@ -43,16 +48,21 @@ public class WorkPublishingService {
         Work work = request.id() == null ? new Work() : lockOwned(request.id(), userId);
         if (Integer.valueOf(2).equals(work.getStatus())) throw new IllegalArgumentException("请先恢复作品");
         if (Integer.valueOf(3).equals(work.getStatus())) throw new IllegalArgumentException("请等待作品审核完成");
-        if (work.getId() == null) {
+        boolean creating = work.getId() == null;
+        ConfirmRequest media = request.media() == null ? new ConfirmRequest() : request.media();
+        boolean hasImages = media.getImageKeys() != null && !media.getImageKeys().isEmpty();
+        if (creating) {
             if (request.workType() == null) throw new IllegalArgumentException("请选择作品类型");
+            if (!hasImages && StrUtil.isAllBlank(request.title(), request.description(), media.getContentKey(),
+                    media.getCoverKey(), request.videoUploadId())) {
+                throw new IllegalArgumentException("请先填写内容或上传文件");
+            }
             work.setWorkType(request.workType());
             work.setUserId(userId);
             work.setVersion(0L);
         } else if (request.workType() != null && request.workType() != work.getWorkType()) {
             throw new IllegalArgumentException("草稿类型不能修改");
-        }
-
-        if (work.getId() != null) {
+        } else {
             checkVersion(work, request.version());
             work.setVersion(work.getVersion() + 1);
         }
@@ -61,18 +71,49 @@ public class WorkPublishingService {
         if (StrUtil.isBlank(work.getDescription()) && StrUtil.isNotBlank(request.contentText())) {
             work.setDescription(StrUtil.subPre(request.contentText().trim(), 50));
         }
-        if (request.coverUrl() != null) work.setCoverUrl(request.coverUrl());
-
-        work.setStatus(0);
-        works.saveOrUpdate(work);
-        if (work.getWorkType() == WorkType.IMAGE_TEXT) {
-            workMapper.saveImageText(work.getId(), request.images(), request.contentObjectKey());
-        } else if (StrUtil.isNotBlank(request.images()) || StrUtil.isNotBlank(request.contentObjectKey())) {
+        if (work.getWorkType() == WorkType.VIDEO && (hasImages || StrUtil.isNotBlank(media.getContentKey()))) {
             throw new IllegalArgumentException("视频作品只接收视频和封面");
-        } else if (request.videoUploadId() != null) {
-            saveVideo(work.getId(), request.videoUploadId());
         }
-        return new SavedDraft(work.getId(), work.getVersion());
+        if (work.getWorkType() == WorkType.IMAGE_TEXT && StrUtil.isNotBlank(request.videoUploadId())) {
+            throw new IllegalArgumentException("图文作品不能绑定视频");
+        }
+        work.setStatus(0);
+        if (creating && !works.save(work)) throw new IllegalStateException("创建草稿失败");
+        long workId = work.getId();
+        ConfirmResponse confirmed = new ConfirmResponse();
+        if (StrUtil.isNotBlank(media.getCoverKey())) {
+            confirmed.setCover(storage.confirmWorkObject(userId, workId, WorkMedia.COVER, media.getCoverKey()));
+            work.setCoverUrl(confirmed.getCover().getUrl());
+        } else if (media.getCoverKey() != null) {
+            work.setCoverUrl("");
+        }
+        if ((!creating || confirmed.getCover() != null) && !works.updateById(work)) {
+            throw new IllegalStateException("更新草稿失败");
+        }
+        if (work.getWorkType() == WorkType.IMAGE_TEXT) {
+            saveImageText(userId, workId, media, confirmed);
+        } else if (request.videoUploadId() != null) {
+            saveVideo(userId, workId, request.videoUploadId());
+        }
+        return new SavedDraft(workId, work.getVersion(), confirmed);
+    }
+
+    private void saveImageText(long userId, long workId, ConfirmRequest media, ConfirmResponse confirmed) {
+        String images = null;
+        if (media.getImageKeys() != null) {
+            for (String key : media.getImageKeys()) {
+                if (StrUtil.isBlank(key)) throw new IllegalArgumentException("图片地址不能为空");
+                confirmed.getImages().add(storage.confirmWorkObject(userId, workId, WorkMedia.IMAGE, key));
+            }
+            images = confirmed.getImages().stream().map(ConfirmedObject::getUrl).collect(Collectors.joining(","));
+            if (images.length() > 2048) throw new IllegalArgumentException("图片过多，请减少图片数量");
+        }
+        String contentKey = media.getContentKey();
+        if (StrUtil.isNotBlank(contentKey)) {
+            confirmed.setContent(storage.confirmWorkObject(userId, workId, WorkMedia.CONTENT, contentKey));
+            contentKey = confirmed.getContent().getObjectKey();
+        }
+        workMapper.saveImageText(workId, images, contentKey);
     }
 
     /**
@@ -80,12 +121,12 @@ public class WorkPublishingService {
      * @param workId
      * @param uploadId
      */
-    private void saveVideo(long workId, String uploadId) {
+    private void saveVideo(long userId, long workId, String uploadId) {
         if (uploadId.isEmpty()) {
             workMapper.deleteVideoBinding(workId);
             return;
         }
-        String source = workMapper.selectCompletedVideoKey(workId, uploadId);
+        String source = workMapper.selectCompletedVideoKey(userId, uploadId);
         if (source == null) throw new IllegalArgumentException("视频上传记录已失效，请重新选择文件");
         String target = "works/" + workId + "/videos/" + source.substring(source.lastIndexOf('/') + 1);
         storage.promoteVideo(source, target);

@@ -5,6 +5,11 @@ import com.specialweek.work.domain.Work;
 import com.specialweek.work.domain.WorkType;
 import com.specialweek.storage.OssStorageService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import com.specialweek.storage.WorkMedia;
+import com.specialweek.storage.dto.ConfirmRequest;
+import com.specialweek.storage.dto.ConfirmedObject;
+import java.util.List;
 import com.specialweek.work.mapper.WorkMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -15,6 +20,11 @@ class WorkPublishingServiceTest {
     private final IWorkService works = mock(IWorkService.class);
     private final OssStorageService storage = mock(OssStorageService.class);
     private final WorkPublishingService service = spy(new WorkPublishingService(works, workMapper, storage));
+    @BeforeEach
+    void setup() {
+        when(works.updateById(any(Work.class))).thenReturn(true);
+    }
+
     /**
      * 准备指定状态的作品
      * @param status
@@ -31,7 +41,7 @@ class WorkPublishingServiceTest {
      */
 
     private WorkDraftRequest change(String uploadId) {
-        return new WorkDraftRequest(8L, WorkType.VIDEO, "标题", null, null, null, null, null, uploadId, 0L);
+        return new WorkDraftRequest(8L, WorkType.VIDEO, "标题", null, null, null, uploadId, 0L);
     }
 
     /**
@@ -44,9 +54,9 @@ class WorkPublishingServiceTest {
         verifyNoInteractions(workMapper, storage);
         service.save(2, change(""));
         verify(workMapper).deleteVideoBinding(8L);
-        when(workMapper.selectCompletedVideoKey(8L, "upload")).thenReturn("unconfirmed/videos/8/new.mp4");
+        when(workMapper.selectCompletedVideoKey(2L, "upload")).thenReturn("unconfirmed/videos/users/2/new.mp4");
         service.save(2, change("upload"));
-        verify(storage).promoteVideo("unconfirmed/videos/8/new.mp4", "works/8/videos/new.mp4");
+        verify(storage).promoteVideo("unconfirmed/videos/users/2/new.mp4", "works/8/videos/new.mp4");
         verify(workMapper).saveVideoBinding(8L, "works/8/videos/new.mp4");
         assertThrows(IllegalArgumentException.class, () -> service.save(2, change("outdated")));
     }
@@ -77,7 +87,7 @@ class WorkPublishingServiceTest {
         assertEquals(1L, service.save(2, change(null)).version());
         assertThrows(IllegalArgumentException.class, () -> service.save(2, change("")));
         assertThrows(IllegalArgumentException.class, () -> service.publish(2, 8, 0));
-        verify(works, times(1)).saveOrUpdate(work);
+        verify(works, times(1)).updateById(work);
         verifyNoInteractions(workMapper, storage);
     }
 
@@ -88,7 +98,12 @@ class WorkPublishingServiceTest {
     void draftCanOmitTitleAndCoverButSubmissionNeedsTitle() {
         Work work = new Work().setId(8L).setWorkType(WorkType.IMAGE_TEXT).setStatus(0).setVersion(0L);
         doReturn(work).when(service).lockOwned(8, 2);
-        var request = new WorkDraftRequest(8L, WorkType.IMAGE_TEXT, "   ", null, "", "first.jpg", null, null, null, 0L);
+        ConfirmRequest media = new ConfirmRequest();
+        media.setCoverKey("");
+        media.setImageKeys(List.of("works/8/images/first.jpg"));
+        when(storage.confirmWorkObject(2, 8, WorkMedia.IMAGE, "works/8/images/first.jpg"))
+                .thenReturn(new ConfirmedObject("works/8/images/first.jpg", "https://oss/works/8/images/first.jpg"));
+        var request = new WorkDraftRequest(8L, WorkType.IMAGE_TEXT, "   ", null, media, null, null, 0L);
         long version = service.save(2, request).version();
         assertEquals("", work.getCoverUrl());
         assertEquals("", work.getTitle());
@@ -112,5 +127,39 @@ class WorkPublishingServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.review(8, "old", true));
         when(workMapper.updateReview(8L, "other", false)).thenReturn(1);
         service.review(8, "other", false);
+    }
+    @Test
+    void cannotCreateAnEmptyWork() {
+        for (WorkType type : WorkType.values()) {
+            var empty = new WorkDraftRequest(null, type, " ", null, null, null, null, null);
+            assertThrows(IllegalArgumentException.class, () -> service.save(2, empty));
+        }
+        verifyNoInteractions(works, storage, workMapper);
+    }
+
+    @Test
+    void firstSaveBindsOnlySelectedMediaAndReturnsFormalKeys() {
+        when(works.save(any())).thenAnswer(call -> {
+            call.getArgument(0, Work.class).setId(42L);
+            return true;
+        });
+        var media = new ConfirmRequest();
+        String image = WorkMedia.IMAGE.temporaryKey(2, ".jpg");
+        media.setImageKeys(List.of(image));
+        media.setCoverKey(WorkMedia.COVER.temporaryKey(2, ".jpg"));
+        media.setContentKey(WorkMedia.CONTENT.temporaryKey(2, ".md"));
+        when(storage.confirmWorkObject(eq(2L), eq(42L), any(), anyString())).thenAnswer(call -> {
+            String key = call.getArgument(2, WorkMedia.class).formalKey(2, 42, call.getArgument(3));
+            return new ConfirmedObject(key, "https://oss/" + key);
+        });
+        var saved = service.save(2, new WorkDraftRequest(null, WorkType.IMAGE_TEXT, null, null, media, "正文", null, null));
+        assertEquals(0L, saved.version());
+        assertEquals(42L, saved.id());
+        assertTrue(saved.media().getCover().getObjectKey().startsWith("works/42/cover."));
+        verify(works).save(any(Work.class));
+        verify(workMapper).saveImageText(42L, saved.media().getImages().get(0).getUrl(), saved.media().getContent().getObjectKey());
+        assertThrows(IllegalArgumentException.class, () -> WorkMedia.IMAGE.formalKey(3, 42, image));
+        assertThrows(IllegalArgumentException.class, () -> WorkMedia.COVER.formalKey(2, 42, image));
+        assertThrows(IllegalArgumentException.class, () -> WorkMedia.IMAGE.formalKey(2, 42, "works/43/images/x.jpg"));
     }
 }

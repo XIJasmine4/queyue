@@ -115,7 +115,8 @@
 
     <select id="selectCompletedVideoKey" resultType="string">
         SELECT object_key FROM tb_work_video_upload
-        WHERE work_id = #{workId} AND upload_id = #{uploadId} AND completed = TRUE
+        WHERE user_id = #{userId} AND upload_id = #{uploadId} AND completed = TRUE
+          AND created_at > CURRENT_TIMESTAMP - INTERVAL 7 DAY FOR UPDATE
     </select>
 
     <insert id="saveVideoBinding">

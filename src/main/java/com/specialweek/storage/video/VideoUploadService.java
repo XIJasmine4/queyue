@@ -2,10 +2,8 @@ package com.specialweek.storage.video;
 
 import com.aliyun.oss.HttpMethod;
 import com.aliyun.oss.OSS;
+import com.aliyun.oss.OSSException;
 import com.aliyun.oss.model.*;
-import com.specialweek.work.domain.Work;
-import com.specialweek.work.domain.WorkType;
-import com.specialweek.work.service.WorkPublishingService;
 import com.specialweek.storage.config.OssProperties;
 import lombok.RequiredArgsConstructor;
 import com.specialweek.work.mapper.VideoUploadMapper;
@@ -17,13 +15,11 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.*;
 
-/** 一篇视频草稿同时保留一个上传会话。保存草稿时绑定正式视频。 */
 @Service
 @RequiredArgsConstructor
 public class VideoUploadService {
     private static final long PART_SIZE = 5 * 1024 * 1024;
     private static final long MAX_SIZE = 50 * 1024 * 1024;
-    private final WorkPublishingService publishing;
     private final VideoUploadMapper uploadMapper;
     private final OSS oss;
     private final OssProperties props;
@@ -34,56 +30,53 @@ public class VideoUploadService {
 
     /**
      * 创建或恢复上传会话
-     * @param workId
      * @param uid
      * @param request
      * @return
      */
     @Transactional
-    public Status start(long workId, long uid, VideoUploadController.Start request) {
+    public Status start(long uid, VideoUploadController.Start request) {
         if (!"video/mp4".equals(request.contentType()) || request.size() <= 0 || request.size() > MAX_SIZE
                 || request.fingerprint() == null || !request.fingerprint().matches("[0-9a-f]{64}")) {
             throw new IllegalArgumentException("请选择 50 MiB 以内的 MP4，并提供小写 SHA-256 文件指纹");
         }
-        requireEditable(workId, uid);
-        VideoUploadSession old = uploadMapper.selectSession(workId);
-        if (old != null && !old.expired() && old.fileSize() == request.size()
-                && old.fingerprint().equals(request.fingerprint())) return status(old);
-        // 随机键保证旧会话的签名不会覆盖新视频。
-        String key = "unconfirmed/videos/" + workId + "/" + UUID.randomUUID() + ".mp4";
+        VideoUploadSession old = uploadMapper.resumable(uid, request.fingerprint(), request.size());
+        if (old != null) {
+            try {
+                if (!old.completed() || oss.doesObjectExist(bucket(), old.objectKey())) return status(old);
+            } catch (OSSException ex) {
+                if (!"NoSuchUpload".equals(ex.getErrorCode())) throw ex;
+            }
+        }
+        uploadMapper.removeExpired(uid);
+        String key = "unconfirmed/videos/users/" + uid + "/" + UUID.randomUUID() + ".mp4";
         ObjectMetadata metadata = new ObjectMetadata();
         metadata.setContentType("video/mp4");
         metadata.setObjectAcl(CannedAccessControlList.Private);
         String id = oss.initiateMultipartUpload(new InitiateMultipartUploadRequest(bucket(), key, metadata)).getUploadId();
-        uploadMapper.saveSession(workId, id, key, request.size(), request.fingerprint());
+        uploadMapper.saveSession(uid, id, key, request.size(), request.fingerprint());
         return new Status(id, PART_SIZE, partCount(request.size()), false, false, List.of());
     }
 
     /**
      * 查询上传进度
-     * @param workId
      * @param uid
      * @param id
      * @return
      */
-    @Transactional
-    public Status progress(long workId, long uid, String id) {
-        publishing.lockOwned(workId, uid);
-        return status(requireSession(workId, id));
+    public Status progress(long uid, String id) {
+        return status(requireSession(uid, id, false));
     }
 
     /**
      * 生成分片上传地址
-     * @param workId
      * @param uid
      * @param id
      * @param numbers
      * @return
      */
-    @Transactional
-    public List<SignedPart> sign(long workId, long uid, String id, List<Integer> numbers) {
-        requireEditable(workId, uid);
-        VideoUploadSession session = requireSession(workId, id);
+    public List<SignedPart> sign(long uid, String id, List<Integer> numbers) {
+        VideoUploadSession session = requireSession(uid, id, false);
         if (session.completed() || numbers == null || numbers.isEmpty() || numbers.size() > partCount(session.fileSize())) {
             throw new IllegalArgumentException("上传已完成或分片请求非法");
         }
@@ -102,17 +95,14 @@ public class VideoUploadService {
 
     /**
      * 合并分片并记录完成状态
-     * @param workId
      * @param uid
      * @param id
      * @param receipts
      */
     @Transactional
-    public void complete(long workId, long uid, String id, List<VideoUploadController.Part> receipts) {
-        Work work = publishing.lockOwned(workId, uid);
-        VideoUploadSession session = requireSession(workId, id);
+    public void complete(long uid, String id, List<VideoUploadController.Part> receipts) {
+        VideoUploadSession session = requireSession(uid, id, true);
         if (session.completed()) return;
-        checkEditable(work);
         if (!oss.doesObjectExist(bucket(), session.objectKey())) {
             List<PartETag> parts = verifiedParts(session, receipts);
             oss.completeMultipartUpload(new CompleteMultipartUploadRequest(bucket(), session.objectKey(), id, parts));
@@ -121,7 +111,7 @@ public class VideoUploadService {
             throw new IllegalArgumentException("合并后的视频大小与声明不一致");
         }
         verifyMp4Header(session.objectKey());
-        uploadMapper.completeSession(workId);
+        uploadMapper.completeSession(uid, id);
     }
 
     /**
@@ -197,32 +187,9 @@ public class VideoUploadService {
      */
     private String bucket() { return props.getBucketName(); }
 
-    /**
-     * 校验作品归属和上传权限
-     * @param id
-     * @param uid
-     */
-    private void requireEditable(long id, long uid) { checkEditable(publishing.lockOwned(id, uid)); }
-
-    /**
-     * 检查作品是否允许上传视频
-     * @param work
-     */
-    private void checkEditable(Work work) {
-        if (work.getWorkType() != WorkType.VIDEO || (!Integer.valueOf(0).equals(work.getStatus()) && !Integer.valueOf(4).equals(work.getStatus()))) {
-            throw new IllegalArgumentException("只能给自己的草稿或审核退回的视频作品上传文件");
-        }
-    }
-
-    /**
-     * 校验上传会话
-     * @param workId
-     * @param id
-     * @return
-     */
-    private VideoUploadSession requireSession(long workId, String id) {
-        VideoUploadSession s = uploadMapper.selectSession(workId);
-        if (s == null || !s.uploadId().equals(id) || (s.expired() && !s.completed())) {
+    private VideoUploadSession requireSession(long uid, String id, boolean lock) {
+        VideoUploadSession s = uploadMapper.selectSession(uid, id, lock);
+        if (s == null || !s.uploadId().equals(id) || s.expired()) {
             throw new IllegalArgumentException("上传会话不存在或已过期，请重新初始化");
         }
         return s;

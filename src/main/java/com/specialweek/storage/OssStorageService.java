@@ -7,6 +7,7 @@ import com.aliyun.oss.OSSClientBuilder;
 import com.aliyun.oss.model.GeneratePresignedUrlRequest;
 import com.aliyun.oss.model.PutObjectRequest;
 import com.specialweek.storage.config.OssProperties;
+import com.specialweek.storage.dto.ConfirmedObject;
 import com.specialweek.storage.exception.StorageException;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
@@ -107,6 +108,17 @@ public class OssStorageService {
         if (StrUtil.isBlank(objectKey)) return null;
         return playbackOss.generatePresignedUrl(props.getBucketName(), objectKey,
                 Date.from(Instant.now().plusSeconds(3600))).toString();
+    }
+
+    public ConfirmedObject confirmWorkObject(long userId, long workId, WorkMedia media, String key) {
+        String target = media.formalKey(userId, workId, key);
+        if (!target.equals(key)) {
+            if (!oss.doesObjectExist(props.getBucketName(), key)) {
+                throw new IllegalArgumentException("临时文件不存在或已过期，请重新上传");
+            }
+            copyObject(key, target);
+        }
+        return new ConfirmedObject(target, publicUrl(target));
     }
 
     /**

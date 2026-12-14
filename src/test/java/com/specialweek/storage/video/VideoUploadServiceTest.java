@@ -2,9 +2,6 @@ package com.specialweek.storage.video;
 
 import com.aliyun.oss.OSS;
 import com.aliyun.oss.model.*;
-import com.specialweek.work.domain.Work;
-import com.specialweek.work.domain.WorkType;
-import com.specialweek.work.service.WorkPublishingService;
 import com.specialweek.storage.config.OssProperties;
 import org.junit.jupiter.api.Test;
 import com.specialweek.work.mapper.VideoUploadMapper;
@@ -18,9 +15,8 @@ import static org.mockito.Mockito.*;
 class VideoUploadServiceTest {
     private final OSS oss = mock(OSS.class);
     private final VideoUploadMapper uploadMapper = mock(VideoUploadMapper.class);
-    private final WorkPublishingService publishing = mock(WorkPublishingService.class);
     private final OssProperties props = new OssProperties();
-    private final VideoUploadService uploads = new VideoUploadService(publishing, uploadMapper, oss, props);
+    private final VideoUploadService uploads = new VideoUploadService(uploadMapper, oss, props);
     /**
      * 准备上传会话
      * @param completed
@@ -28,9 +24,10 @@ class VideoUploadServiceTest {
 
     private void existingSession(boolean completed) throws Exception {
         props.setBucketName("test-bucket");
-        when(publishing.lockOwned(8, 2)).thenReturn(new Work().setWorkType(WorkType.VIDEO).setStatus(0));
-        when(uploadMapper.selectSession(8L)).thenReturn(new VideoUploadSession("upload-a",
-                "unconfirmed/videos/8/a.mp4", 6L * 1024 * 1024, "a".repeat(64), completed, false));
+        var session = new VideoUploadSession("upload-a", "unconfirmed/videos/users/2/a.mp4",
+                6L * 1024 * 1024, "a".repeat(64), completed, false);
+        when(uploadMapper.selectSession(eq(2L), eq("upload-a"), anyBoolean())).thenReturn(session);
+        when(uploadMapper.resumable(2L, session.fingerprint(), session.fileSize())).thenReturn(session);
     }
 
     /**
@@ -46,7 +43,7 @@ class VideoUploadServiceTest {
         PartListing listing = mock(PartListing.class);
         when(listing.getParts()).thenReturn(List.of(first));
         when(oss.listParts(any())).thenReturn(listing);
-        var status = uploads.start(8, 2, new VideoUploadController.Start(6L * 1024 * 1024,
+        var status = uploads.start(2, new VideoUploadController.Start(6L * 1024 * 1024,
                 "video/mp4", "a".repeat(64)));
         assertEquals("upload-a", status.uploadId());
         assertEquals(2, status.partCount());
@@ -60,8 +57,8 @@ class VideoUploadServiceTest {
     @Test
     void mergedObjectCanResumeWithoutListingParts() throws Exception {
         existingSession(false);
-        when(oss.doesObjectExist("test-bucket", "unconfirmed/videos/8/a.mp4")).thenReturn(true);
-        var status = uploads.progress(8, 2, "upload-a");
+        when(oss.doesObjectExist("test-bucket", "unconfirmed/videos/users/2/a.mp4")).thenReturn(true);
+        var status = uploads.progress(2, "upload-a");
         assertTrue(status.merged());
         assertFalse(status.completed());
         assertTrue(status.parts().isEmpty());
@@ -87,12 +84,12 @@ class VideoUploadServiceTest {
                 new byte[]{0, 0, 0, 24, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}));
         when(oss.getObject(any(GetObjectRequest.class))).thenReturn(object);
 
-        uploads.complete(8, 2, "upload-a", List.of(new VideoUploadController.Part(2, "last"),
+        uploads.complete(2, "upload-a", List.of(new VideoUploadController.Part(2, "last"),
                 new VideoUploadController.Part(1, "first")));
         var order = inOrder(oss, uploadMapper);
         order.verify(oss).completeMultipartUpload(any());
         verify(oss, never()).copyObject(any(CopyObjectRequest.class));
-        order.verify(uploadMapper).completeSession(8L);
+        order.verify(uploadMapper).completeSession(2L, "upload-a");
     }
     /**
      * 创建分片回执
@@ -116,7 +113,7 @@ class VideoUploadServiceTest {
     @Test
     void missingPartCannotPublishPartialVideo() throws Exception {
         existingSession(false);
-        assertThrows(IllegalArgumentException.class, () -> uploads.complete(8, 2, "upload-a", List.of()));
+        assertThrows(IllegalArgumentException.class, () -> uploads.complete(2, "upload-a", List.of()));
         verify(oss, never()).completeMultipartUpload(any());
     }
 
@@ -126,7 +123,7 @@ class VideoUploadServiceTest {
     @Test
     void repeatedCompletionDoesNotOverwriteNewContent() throws Exception {
         existingSession(true);
-        uploads.complete(8, 2, "upload-a", List.of());
+        uploads.complete(2, "upload-a", List.of());
         verifyNoInteractions(oss);
     }
 
@@ -136,9 +133,23 @@ class VideoUploadServiceTest {
     @Test
     void rejectsAnotherSessionAndInvalidPartNumber() throws Exception {
         existingSession(false);
-        assertThrows(IllegalArgumentException.class, () -> uploads.sign(8, 2, "another", List.of(1)));
-        assertThrows(IllegalArgumentException.class, () -> uploads.sign(8, 2, "upload-a", List.of(3)));
+        assertThrows(IllegalArgumentException.class, () -> uploads.sign(2, "another", List.of(1)));
+        assertThrows(IllegalArgumentException.class, () -> uploads.sign(2, "upload-a", List.of(3)));
         verifyNoInteractions(oss);
     }
 
+    @Test
+    void startsWithoutWorkAndChecksOwnerOnEveryOperation() {
+        props.setBucketName("test-bucket");
+        var started = new InitiateMultipartUploadResult();
+        started.setUploadId("new-upload");
+        when(oss.initiateMultipartUpload(any())).thenReturn(started);
+        var result = uploads.start(2, new VideoUploadController.Start(200, "video/mp4", "c".repeat(64)));
+        assertEquals("new-upload", result.uploadId());
+        verify(uploadMapper).saveSession(eq(2L), eq("new-upload"), startsWith("unconfirmed/videos/users/2/"),
+                eq(200L), eq("c".repeat(64)));
+        assertThrows(IllegalArgumentException.class, () -> uploads.progress(3, "new-upload"));
+        assertThrows(IllegalArgumentException.class, () -> uploads.sign(3, "new-upload", List.of(1)));
+        assertThrows(IllegalArgumentException.class, () -> uploads.complete(3, "new-upload", List.of()));
+    }
 }
