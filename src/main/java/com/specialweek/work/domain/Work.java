@@ -1,6 +1,7 @@
 package com.specialweek.work.domain;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -48,6 +49,9 @@ public class Work implements Serializable {
     private WorkType workType;
     @TableField(exist = false) private String images;
     private String coverUrl;
+    @TableField(exist = false) private String videoUrl;
+    @JsonIgnore
+    @TableField(exist = false) private String videoObjectKey;
     @TableField(exist = false) private String contentObjectKey;
     private Integer liked;
     private Integer comments;

@@ -85,10 +85,6 @@ public class FollowStateService {
         return result;
     }
 
-    public void setFollowState(long userId, long targetUserId, boolean following) {
-        redis.opsForValue().set(stateKey(userId, targetUserId), following ? "1" : "0", randomTtl());
-    }
-
     private static String stateKey(long userId, long targetUserId) {
         return KEY_PREFIX + userId + ":" + targetUserId;
     }

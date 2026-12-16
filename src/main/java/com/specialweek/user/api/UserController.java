@@ -6,7 +6,6 @@ import com.specialweek.user.api.dto.ProfileRequest;
 import com.specialweek.user.domain.User;
 import com.specialweek.user.service.IUserService;
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -25,17 +24,12 @@ public class UserController {
 
     @PostMapping("code")
     public Result sendCode(@RequestParam("phone") String phone,
-                           @RequestParam(value = "scene", defaultValue = "login") String scene,
-                           HttpSession session) {
-        return userService.sendCode(phone, scene, session);
+                           @RequestParam(value = "scene", defaultValue = "login") String scene) {
+        return userService.sendCode(phone, scene);
     }
 
     @GetMapping("/info/{id}")
     public Result info(@PathVariable("id") Long userId) {
-        User info = userService.getById(userId);
-        if (info == null) {
-            return Result.ok();
-        }
         return Result.ok(userService.profile(userId));
     }
 

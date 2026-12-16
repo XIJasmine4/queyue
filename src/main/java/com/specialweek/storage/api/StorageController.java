@@ -30,6 +30,7 @@ public class StorageController {
         WorkMedia media = switch (StrUtil.nullToEmpty(scene)) {
             case "work_image" -> WorkMedia.IMAGE;
             case "work_cover" -> WorkMedia.COVER;
+            case "work_video_frame" -> WorkMedia.VIDEO_FRAME;
             case "work_content" -> WorkMedia.CONTENT;
             default -> throw new IllegalArgumentException("作品上传类型不支持");
         };

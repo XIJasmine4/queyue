@@ -1,6 +1,5 @@
 package com.specialweek.work.service.impl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.specialweek.work.api.dto.FeedItemResponse;
@@ -13,7 +12,7 @@ import com.specialweek.counter.dto.WorkFlags;
 import com.specialweek.counter.mapper.WorkBehaviorRelationMapper;
 import com.specialweek.counter.service.BitmapStateReader;
 import com.specialweek.counter.service.CounterService;
-import com.specialweek.counter.util.RedisScanUtil;
+import com.specialweek.storage.OssStorageService;
 import com.specialweek.follow.service.FollowStateService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,14 +31,11 @@ import java.util.stream.Collectors;
 public class WorkFeedServiceImpl implements WorkFeedService {
 
     private static final Logger log = LoggerFactory.getLogger(WorkFeedServiceImpl.class);
-    private static final int LAYOUT_VER = 2;
+    private static final int LAYOUT_VER = 3;
     private static final String EMPTY_MARK = "__empty__";
-    private static final String ITEM_PREFIX = "works:feed:item:v2:";
-    private static final int IDS_BASE_TTL = 20;
-    private static final int IDS_TTL_JITTER = 5;
-    private static final Duration ITEM_TTL = Duration.ofMinutes(10);
-    private static final Duration HAS_MORE_TTL = Duration.ofSeconds(10);
+    private static final String ITEM_PREFIX = "works:feed:item:v" + LAYOUT_VER + ":";
 
+    private final OssStorageService storage;
     private final WorkMapper workMapper;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
@@ -57,13 +53,17 @@ public class WorkFeedServiceImpl implements WorkFeedService {
 
     public WorkFeedServiceImpl(
             WorkMapper workMapper,
+            OssStorageService storage,
             StringRedisTemplate redis,
             ObjectMapper objectMapper,
             CounterService counterService,
             BitmapStateReader bitmapStateReader,
             FollowStateService followStateService,
-            @Qualifier("feedPublicCache") Cache<String, FeedPageResponse> feedPublicCache, WorkBehaviorRelationMapper workBehaviorRelationMapper, Cache<String, FeedPageResponse> feedMineCache) {
+            @Qualifier("feedPublicCache") Cache<String, FeedPageResponse> feedPublicCache,
+            WorkBehaviorRelationMapper workBehaviorRelationMapper,
+            @Qualifier("feedMineCache") Cache<String, FeedPageResponse> feedMineCache) {
         this.workMapper = workMapper;
+        this.storage = storage;
         this.redis = redis;
         this.objectMapper = objectMapper;
         this.counterService = counterService;
@@ -84,10 +84,7 @@ public class WorkFeedServiceImpl implements WorkFeedService {
         return "works:feed:public:" + size + ":" + page + ":v" + LAYOUT_VER;
     }
     private String idsKey(int size, long hourSlot, int page){
-        return "works:feed:public:ids:" + size + ":" + hourSlot + ":" + page;
-    }
-    private String hasMoreKey(int size, long hourSlot, int page) {
-        return idsKey(size, hourSlot, page) + ":hasMore";
+        return "works:feed:public:ids:v" + LAYOUT_VER + ":" + size + ":" + hourSlot + ":" + page;
     }
 
     private String pagesRegistryKey(long hourSlot) {
@@ -240,7 +237,7 @@ public class WorkFeedServiceImpl implements WorkFeedService {
             WorkFlags f = flags.get(it.id());
             Boolean flw = followed.get(it.userId());
             out.add(new FeedItemResponse(
-                    it.id(), it.userId(), it.title(), it.description(), it.workType(), it.images(), it.coverUrl(),
+                    it.id(), it.userId(), it.title(), it.description(), it.workType(), it.images(), it.coverUrl(), it.videoUrl(),
                     c.getOrDefault("like", 0L),
                     c.getOrDefault("fav", 0L),
                     it.comments(), it.publishTime(), it.name(), it.icon(),
@@ -343,6 +340,7 @@ public class WorkFeedServiceImpl implements WorkFeedService {
             items.add(new FeedItemResponse(
                     r.getId(), r.getUserId(), r.getTitle(), r.getDescription(),
                     r.getWorkType(), r.getImages(), r.getCoverUrl(),
+                    storage.videoPlaybackUrl(r.getVideoObjectKey()),
                     0L, 0L,
                     r.getComments(), r.getPublishTime(), r.getName(), r.getIcon(),
                     false, false, false));
@@ -400,7 +398,7 @@ public class WorkFeedServiceImpl implements WorkFeedService {
      * @return Redis 页面缓存 Key
      */
     private String myFavsCacheKey(long userId, int page, int size, long version) {
-        return "works:feed:myfavs:v2:" + userId + ":" + version + ":" + size + ":" + page;
+        return "works:feed:myfavs:v" + LAYOUT_VER + ":" + userId + ":" + version + ":" + size + ":" + page;
     }
 
     @Override
@@ -489,19 +487,4 @@ public class WorkFeedServiceImpl implements WorkFeedService {
 
         return value == null ? 0L : Long.parseLong(value);
     }
-
-//    /**
-//     * 全量失效
-//     */
-//    @Override
-//    public void invalidateFeedRanking() {
-//        feedPublicCache.invalidateAll();
-//        List<String> keys = new ArrayList<>();
-//        for (int page = 1; page <= CACHED_PAGES; page++) {
-//            String idsKey =idsKey();
-//            keys.add(idsKey);
-//            keys.add(idsKey + ":hasMore");
-//        }
-//        redis.delete(keys);
-//    }
 }

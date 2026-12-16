@@ -5,11 +5,9 @@ import com.specialweek.common.web.Result;
 import com.specialweek.user.domain.User;
 import com.specialweek.user.api.dto.UserDTO;
 
-import jakarta.servlet.http.HttpSession;
-
 public interface IUserService extends IService<User> {
 
-    Result sendCode(String phone, String scene, HttpSession session);
+    Result sendCode(String phone, String scene);
 
     Result sign(Long userId);
 

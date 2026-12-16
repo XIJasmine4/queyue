@@ -2,9 +2,18 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.specialweek.work.mapper.WorkMapper">
 
-    <select id="selectImageTexts" resultType="com.specialweek.work.domain.Work">
-        SELECT work_id AS id, images, content_object_key AS contentObjectKey FROM tb_work_image_text
-        WHERE work_id IN
+    <!-- 仅为无封面的视频返回播放地址。 -->
+    <sql id="previewVideoJoin">
+        LEFT JOIN tb_work_video v ON v.work_id = b.id AND b.work_type = 'VIDEO'
+            AND (b.cover_url IS NULL OR b.cover_url = '')
+    </sql>
+
+    <select id="selectListMedia" resultType="com.specialweek.work.domain.Work">
+        SELECT b.id, t.images, t.content_object_key AS contentObjectKey, v.video_object_key AS videoObjectKey
+        FROM tb_work b
+        LEFT JOIN tb_work_image_text t ON t.work_id = b.id
+        <include refid="previewVideoJoin"/>
+        WHERE b.id IN
         <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
     </select>
 
@@ -16,10 +25,11 @@
     </update>
 
     <select id="selectFeedOfFollow" resultType="com.specialweek.work.domain.Work">
-        SELECT b.id, b.user_id, b.work_type, b.title, b.description, b.cover_url, b.status,
+        SELECT b.id, b.user_id, b.work_type, b.title, b.description, b.cover_url, v.video_object_key AS videoObjectKey, b.status,
                b.publish_time, b.create_time, b.update_time, b.liked, b.favorites, b.comments, t.images AS images, t.content_object_key AS contentObjectKey
         FROM tb_work b
         LEFT JOIN tb_work_image_text t ON t.work_id = b.id
+        <include refid="previewVideoJoin"/>
         WHERE b.status = 1
           AND b.user_id IN (
               SELECT f.follow_user_id FROM tb_follow f WHERE f.user_id = #{userId}
@@ -41,12 +51,14 @@
             b.work_type AS workType,
             t.images,
             b.cover_url AS coverUrl,
+            v.video_object_key AS videoObjectKey,
             b.comments,
             b.publish_time AS publishTime,
             u.nick_name AS name,
             u.avatar AS icon
         FROM tb_work b
         LEFT JOIN tb_work_image_text t ON t.work_id = b.id
+        <include refid="previewVideoJoin"/>
         JOIN tb_user u ON u.id = b.user_id
         WHERE b.status = 1
         ORDER BY b.publish_time DESC, b.id DESC
@@ -62,12 +74,14 @@
         b.work_type AS workType,
             t.images,
         b.cover_url AS coverUrl,
+        v.video_object_key AS videoObjectKey,
         b.comments,
         b.publish_time AS publishTime,
         u.nick_name AS name,
         u.avatar AS icon
         FROM tb_work b
         LEFT JOIN tb_work_image_text t ON t.work_id = b.id
+        <include refid="previewVideoJoin"/>
         JOIN tb_user u ON u.id = b.user_id
         WHERE b.status = 1
         AND b.id IN

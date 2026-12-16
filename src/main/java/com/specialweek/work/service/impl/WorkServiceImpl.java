@@ -11,14 +11,14 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.specialweek.common.util.SystemConstants;
 import com.specialweek.common.web.Result;
 import com.specialweek.common.web.ScrollResult;
-import com.specialweek.user.domain.User;
+import com.specialweek.storage.OssStorageService;
 import jakarta.annotation.Resource;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * <p>
@@ -36,16 +36,17 @@ public class WorkServiceImpl extends ServiceImpl<WorkMapper, Work> implements IW
     @Resource
     private WorkDetailService workDetailService;
 
-    /**
-     * 批量填充图文内容
-     * @param works
-     */
+    @Resource
+    private OssStorageService storage;
+
     @Override
-    public void fillImageText(List<Work> works) {
+    public void fillListMedia(List<Work> works) {
         if (works.isEmpty()) return;
-        var byId = works.stream().collect(java.util.stream.Collectors.toMap(Work::getId, work -> work));
-        for (Work text : baseMapper.selectImageTexts(List.copyOf(byId.keySet()))) {
-            byId.get(text.getId()).setImages(text.getImages()).setContentObjectKey(text.getContentObjectKey());
+        var byId = works.stream().collect(Collectors.toMap(Work::getId, work -> work));
+        for (Work media : baseMapper.selectListMedia(List.copyOf(byId.keySet()))) {
+            Work work = byId.get(media.getId());
+            work.setImages(media.getImages()).setContentObjectKey(media.getContentObjectKey());
+            work.setVideoUrl(storage.videoPlaybackUrl(media.getVideoObjectKey()));
         }
     }
 
@@ -70,6 +71,9 @@ public class WorkServiceImpl extends ServiceImpl<WorkMapper, Work> implements IW
         ScrollResult result = new ScrollResult();
         result.setHasMore(rows.size() > size);
         List<Work> page = result.isHasMore() ? rows.subList(0, size) : rows;
+        for (Work row : page) {
+            row.setVideoUrl(storage.videoPlaybackUrl(row.getVideoObjectKey()));
+        }
         result.setList(page);
         if (!page.isEmpty()) {
             Work last = page.get(page.size() - 1);
@@ -86,7 +90,7 @@ public class WorkServiceImpl extends ServiceImpl<WorkMapper, Work> implements IW
                 .eq("status", 2)
                 .orderByDesc("update_time")
                 .page(new Page<>(current, maxPageSize));
-        fillImageText(page.getRecords());
+        fillListMedia(page.getRecords());
         return page.getRecords();
     }
 

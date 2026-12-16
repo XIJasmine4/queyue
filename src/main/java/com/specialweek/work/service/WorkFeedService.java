@@ -15,7 +15,4 @@ public interface WorkFeedService {
     void contentsChanged();
 
     Result Myfavs(long userId, int page, int size);
-
-//    全量失效
-//    void invalidateFeedRanking();
 }

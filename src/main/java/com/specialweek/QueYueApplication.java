@@ -11,6 +11,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  */
 @EnableScheduling
 @MapperScan({
+        "com.specialweek.comment.mapper",
         "com.specialweek.user.mapper",
         "com.specialweek.shop.mapper",
         "com.specialweek.work.mapper",

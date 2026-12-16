@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.specialweek.comment.mapper.CommentMapper">
+    <select id="owner" resultType="long">
+        <choose>
+            <when test="type.name() == 'PRODUCT'">
+                SELECT COALESCE(s.owner_user_id,p.created_by) FROM tb_product p JOIN tb_shop s ON s.id=p.shop_id
+                WHERE p.id=#{objId} AND p.status=1 AND s.business_status=1
+            </when>
+            <otherwise>
+                SELECT user_id FROM tb_work WHERE id=#{objId} AND work_type=#{type} AND status=1
+            </otherwise>
+        </choose>
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <insert id="ensure">
+        INSERT INTO tb_comment_subject(obj_type,obj_id,user_id) VALUES(#{type},#{objId},#{owner})
+        ON DUPLICATE KEY UPDATE user_id=#{owner}
+    </insert>
+    <sql id="subjectFields">
+        s.id,s.obj_type,s.obj_id,s.user_id,s.`count`,s.root_count,
+        COALESCE((SELECT i.id FROM tb_comment_index i WHERE i.obj_type=s.obj_type AND i.obj_id=s.obj_id
+                  AND i.root=0 AND i.deleted=0 AND (i.auth &amp; 1)=1 LIMIT 1),0) pinned,
+        TIMESTAMPDIFF(MICROSECOND,'1970-01-01',s.update_time) revision
+    </sql>
+    <select id="subject" resultType="com.specialweek.comment.CommentModels$Subject">
+        SELECT <include refid="subjectFields"/> FROM tb_comment_subject s
+        WHERE s.obj_type=#{type} AND s.obj_id=#{objId} AND s.deleted=0
+    </select>
+    <select id="version" resultType="long">
+        SELECT TIMESTAMPDIFF(MICROSECOND,'1970-01-01',update_time) FROM tb_comment_subject
+        WHERE obj_type=#{type} AND obj_id=#{objId} AND deleted=0
+    </select>
+    <sql id="joinSubject">JOIN tb_comment_subject s ON s.obj_type=i.obj_type AND s.obj_id=i.obj_id</sql>
+    <select id="subjectOf" resultType="long">
+        SELECT s.id FROM tb_comment_index i <include refid="joinSubject"/> WHERE i.id=#{id} AND s.deleted=0
+    </select>
+    <select id="lockSubject" resultType="com.specialweek.comment.CommentModels$Subject">
+        SELECT <include refid="subjectFields"/> FROM tb_comment_subject s WHERE s.id=#{sid} AND s.deleted=0 FOR UPDATE
+    </select>
+    <sql id="replyCount">
+        (SELECT COUNT(*) FROM tb_comment_index r WHERE r.obj_type=i.obj_type AND r.obj_id=i.obj_id
+           AND r.root=i.id AND r.deleted=0)
+    </sql>
+    <sql id="details">
+        SELECT i.id,i.user_id,u.nick_name,p.user_id AS reply_user_id,pu.nick_name AS reply_to,i.root,i.parent,i.like_count,
+            <include refid="replyCount"/> AS replies,i.deleted,i.auth,i.create_time,
+            TIMESTAMPDIFF(MICROSECOND,'1970-01-01',i.create_time) time_score,CASE WHEN i.deleted=0 THEN c.content END AS content
+        FROM tb_comment_index i <include refid="joinSubject"/>
+        JOIN tb_comment_content c ON c.index_id=i.id
+        LEFT JOIN tb_user u ON u.id=i.user_id LEFT JOIN tb_comment_index p ON p.id=i.parent
+        LEFT JOIN tb_user pu ON pu.id=p.user_id WHERE s.id=#{sid} AND s.deleted=0
+    </sql>
+    <select id="row" resultType="com.specialweek.comment.CommentModels$Row"><include refid="details"/> AND i.id=#{id}</select>
+    <select id="sent" resultType="long">
+        SELECT i.id FROM tb_comment_index i <include refid="joinSubject"/>
+        WHERE s.id=#{sid} AND i.user_id=#{uid} AND i.request_id=#{requestId}
+    </select>
+    <insert id="insert">
+        INSERT INTO tb_comment_index(obj_id,obj_type,user_id,request_id,root,parent)
+        SELECT obj_id,obj_type,#{uid},#{requestId},#{root},#{parent} FROM tb_comment_subject WHERE id=#{sid}
+    </insert>
+    <insert id="writeBody">INSERT INTO tb_comment_content(index_id,content) VALUES(#{id},#{content})</insert>
+    <select id="hasAuthorReply" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM tb_comment_index i <include refid="joinSubject"/> WHERE s.id=#{sid}
+            AND i.root=#{root} AND i.user_id=s.user_id AND i.deleted=0)
+    </select>
+    <update id="counts">UPDATE tb_comment_subject SET `count`=`count`+#{delta},root_count=root_count+#{roots} WHERE id=#{sid}</update>
+    <update id="workCount">UPDATE tb_work SET comments=(SELECT `count` FROM tb_comment_subject WHERE id=#{sid}) WHERE id=#{objId}</update>
+    <update id="hide">
+        UPDATE tb_comment_index SET deleted=1,auth=0
+        WHERE obj_type=#{type} AND obj_id=#{objId} AND deleted=0
+          AND (id=#{id} <if test="wholeFloor">OR root=#{id}</if>)
+    </update>
+    <update id="flag">
+        UPDATE tb_comment_index SET auth=
+        <choose><when test="enabled">auth | #{mask}</when><otherwise>auth &amp; ~#{mask}</otherwise></choose>
+        WHERE id=#{id}
+    </update>
+    <update id="bump">
+        UPDATE tb_comment_subject SET update_time=GREATEST(CURRENT_TIMESTAMP(6),update_time + INTERVAL 1 MICROSECOND)
+        WHERE id=#{sid}
+    </update>
+    <update id="likes">UPDATE tb_comment_index SET like_count=#{count} WHERE id=#{id} AND like_count != #{count} AND deleted=0</update>
+    <sql id="rankScore"><choose><when test="hot">i.like_count</when><otherwise>TIMESTAMPDIFF(MICROSECOND,'1970-01-01',i.create_time)</otherwise></choose></sql>
+    <select id="ranks" resultType="com.specialweek.comment.CommentModels$Rank">
+        SELECT i.id,<include refid="rankScore"/> score FROM tb_comment_index i <include refid="joinSubject"/>
+        WHERE s.id=#{sid} AND s.deleted=0 AND i.root=#{root} AND (i.auth &amp; 1)=0
+            AND i.deleted=0
+        <if test="cursor != null">AND (<include refid="rankScore"/> &lt; #{score}
+            OR (<include refid="rankScore"/>=#{score} AND i.id &lt; #{cursor}))</if>
+        ORDER BY <choose><when test="hot">i.like_count</when><otherwise>i.create_time</otherwise></choose> DESC,i.id DESC LIMIT #{size}
+    </select>
+    <select id="rows" resultType="com.specialweek.comment.CommentModels$Row">
+        <include refid="details"/> AND i.deleted=0 AND i.id IN
+        <foreach collection="ids" item="item" open="(" separator="," close=")">#{item}</foreach>
+    </select>
+    <insert id="event" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO tb_comment_outbox(subject_id,obj_type,obj_id,root_id,comment_id,event_type)
+        SELECT id,obj_type,obj_id,#{rootId},#{commentId},#{kind} FROM tb_comment_subject WHERE id=#{subjectId}
+    </insert>
+    <select id="pendingIds" resultType="long">
+        SELECT id FROM tb_comment_outbox WHERE id &gt; #{after} ORDER BY id LIMIT #{limit}
+    </select>
+    <select id="lockEvent" resultType="com.specialweek.comment.CommentModels$Event">
+        SELECT id,subject_id,obj_type,obj_id,root_id,comment_id,event_type
+        FROM tb_comment_outbox WHERE id=#{id} FOR UPDATE
+    </select>
+    <delete id="ack">DELETE FROM tb_comment_outbox WHERE id=#{id}</delete>
+</mapper>

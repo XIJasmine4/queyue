@@ -76,37 +76,57 @@ CREATE TABLE tb_work_video (
     FOREIGN KEY (work_id) REFERENCES tb_work(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- 每篇视频草稿保留最近一次上传会话，替换成功后再更新正式视频。
-CREATE TABLE tb_work_video_upload (
-    work_id BIGINT UNSIGNED PRIMARY KEY,
-    upload_id VARCHAR(128) NOT NULL,
-    object_key VARCHAR(512) NOT NULL,
-    file_size BIGINT NOT NULL,
-    fingerprint CHAR(64) NOT NULL,
-    completed BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (work_id) REFERENCES tb_work(id) ON DELETE CASCADE
+CREATE TABLE IF NOT EXISTS tb_comment_subject (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    obj_id BIGINT NOT NULL,
+    obj_type VARCHAR(16) NOT NULL,
+    user_id BIGINT NOT NULL COMMENT '作品作者或商品店主',
+    `count` INT NOT NULL DEFAULT 0 COMMENT '可见评论数',
+    root_count INT NOT NULL DEFAULT 0 COMMENT '保留的楼层数',
+    deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    create_time DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    update_time DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    UNIQUE KEY uk_comment_target (obj_type,obj_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Table structure for table `tb_work_comments`
---
+CREATE TABLE IF NOT EXISTS tb_comment_index (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    obj_id BIGINT NOT NULL,
+    obj_type VARCHAR(16) NOT NULL,
+    user_id BIGINT NOT NULL,
+    root BIGINT NOT NULL DEFAULT 0,
+    parent BIGINT NOT NULL DEFAULT 0,
+    like_count BIGINT NOT NULL DEFAULT 0,
+    deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    auth TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '1置顶 2作者赞过 4作者回复过',
+    create_time DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    update_time DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    request_id CHAR(36) NOT NULL COMMENT '重复发送时复用',
+    UNIQUE KEY uk_comment_request (obj_type,obj_id,user_id,request_id),
+    KEY idx_comment_new (obj_type,obj_id,root,create_time,id),
+    KEY idx_comment_hot (obj_type,obj_id,root,like_count,id),
+    KEY idx_comment_author (obj_type,obj_id,root,user_id,deleted),
+    FOREIGN KEY (obj_type,obj_id) REFERENCES tb_comment_subject(obj_type,obj_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `tb_work_comments` (
-                                    `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键',
-                                    `user_id` bigint unsigned NOT NULL COMMENT '用户id',
-                                    `work_id` bigint unsigned NOT NULL COMMENT '作品 ID',
-                                    `parent_id` bigint unsigned NOT NULL COMMENT '关联的1级评论id，如果是一级评论，则值为0',
-                                    `answer_id` bigint unsigned NOT NULL COMMENT '回复的评论id',
-                                    `content` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '回复的内容',
-                                    `liked` int unsigned DEFAULT NULL COMMENT '点赞数',
-                                    `status` tinyint unsigned DEFAULT NULL COMMENT '状态，0：正常，1：被举报，2：禁止查看',
-                                    `create_time` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-                                    `update_time` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-                                    PRIMARY KEY (`id`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=COMPACT;
-/*!40101 SET character_set_client = @saved_cs_client */;
+CREATE TABLE IF NOT EXISTS tb_comment_content (
+    index_id BIGINT PRIMARY KEY,
+    content VARCHAR(255) NOT NULL,
+    create_time DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    update_time DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    FOREIGN KEY (index_id) REFERENCES tb_comment_index(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS tb_comment_outbox (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    subject_id BIGINT NOT NULL,
+    obj_type VARCHAR(16) NOT NULL,
+    obj_id BIGINT NOT NULL,
+    root_id BIGINT NOT NULL,
+    comment_id BIGINT NOT NULL,
+    event_type VARCHAR(32) NOT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 --
 -- Table structure for table `tb_work_favorite`
@@ -125,26 +145,6 @@ CREATE TABLE `tb_work_favorite` (
                                     UNIQUE KEY `uk_work_favorite_user_work` (`user_id`,`work_id`),
                                     KEY `idx_work_favorite_user_state_time` (`user_id`,`state`,`update_time`,`id`),
                                     KEY `idx_work_favorite_work_state_time` (`work_id`,`state`,`update_time`,`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Table structure for table `tb_work_like`
---
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `tb_work_like` (
-                                `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-                                `user_id` bigint unsigned NOT NULL,
-                                `work_id` bigint unsigned NOT NULL,
-                                `state` tinyint NOT NULL DEFAULT '1' COMMENT '1=当前点赞，0=已取消',
-                                `create_time` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                                `update_time` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                                PRIMARY KEY (`id`),
-                                UNIQUE KEY `uk_work_like_user_work` (`user_id`,`work_id`),
-                                KEY `idx_work_like_user_state_time` (`user_id`,`state`,`update_time`,`id`),
-                                KEY `idx_work_like_work_state_time` (`work_id`,`state`,`update_time`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -338,23 +338,6 @@ CREATE TABLE `tb_shop_type` (
                                 `update_time` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
                                 PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=COMPACT;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Table structure for table `tb_sign`
---
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `tb_sign` (
-                           `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键',
-                           `user_id` bigint unsigned NOT NULL COMMENT '用户id',
-                           `year` year NOT NULL COMMENT '签到的年',
-                           `month` tinyint NOT NULL COMMENT '签到的月',
-                           `date` date NOT NULL COMMENT '签到的日期',
-                           `is_backup` tinyint unsigned DEFAULT NULL COMMENT '是否补签',
-                           PRIMARY KEY (`id`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=COMPACT;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --

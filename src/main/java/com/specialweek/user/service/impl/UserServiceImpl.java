@@ -11,10 +11,7 @@ import com.specialweek.user.domain.User;
 import com.specialweek.user.mapper.UserMapper;
 import com.specialweek.user.service.IUserService;
 import com.specialweek.user.util.RegexUtils;
-import com.specialweek.follow.dto.RelationCounts;
-import com.specialweek.follow.service.RelationCounterService;
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpSession;
 import org.springframework.data.redis.connection.BitFieldSubCommands;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -36,10 +33,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     @Resource
     private UserMapper userMapper;
 
-    @Resource
-    private RelationCounterService relationCounterService;
-
-
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void registerUser(User user) {
@@ -48,20 +41,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
     @Override
     public UserDTO updateAvatar(long userId, String avatarUrl) {
-        User current = userMapper.findById(userId);
-        if (current == null) {
-            throw new BusinessException("用户不存在");
-        }
-
-        // 仅更新头像字段
         User patch = new User();
-        patch.setId(userId);
         patch.setAvatar(avatarUrl);
-        userMapper.updateProfile(patch);
-
-        // 更新后回读，保证返回最新头像地址
-        User updated = userMapper.findById(userId);
-        return toResponse(updated);
+        return updateProfile(userId, patch);
     }
 
     @Override
@@ -75,13 +57,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
     @Override
     public UserDTO updateProfile(long userId, User patch) {
-        User current = userMapper.findById(userId);
-        if (current == null) {
-            throw new BusinessException("用户不存在");
-        }
         patch.setId(userId);
         userMapper.updateProfile(patch);
-        return profile(userId);
+        UserDTO updated = profile(userId);
+        if (updated == null) throw new BusinessException("用户不存在");
+        return updated;
     }
 
     private UserDTO toResponse(User user){
@@ -100,13 +80,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         return dto;
     }
 
-    private static int clampInt(long value) {
-        return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, value));
-    }
-
-
     @Override
-    public Result sendCode(String phone, String scene, HttpSession session) {
+    public Result sendCode(String phone, String scene) {
         if (RegexUtils.isPhoneInvalid(phone)) {
             return Result.fail("手机号格式错误！");
         }

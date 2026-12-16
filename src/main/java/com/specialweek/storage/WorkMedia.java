@@ -3,7 +3,8 @@ package com.specialweek.storage;
 import java.util.UUID;
 
 public enum WorkMedia {
-    IMAGE("images/"), COVER("cover."), CONTENT("content.");
+    // 首帧沿用封面的确认流程，用文件名前缀区分自动封面和用户上传的封面。
+    IMAGE("images/"), COVER("cover."), VIDEO_FRAME("cover.frame-"), CONTENT("content.");
 
     private final String segment;
 

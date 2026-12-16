@@ -117,10 +117,11 @@ public class WorkController {
         Page<Work> page = workService.query()
                 .eq(workType != null, "work_type", workType)
                 .eq("user_id", userId)
+                .ne("status", 2)
                 .orderByDesc("update_time")
                 .page(new Page<>(current, SystemConstants.MAX_PAGE_SIZE));
         List<Work> records = page.getRecords();
-        workService.fillImageText(records);
+        workService.fillListMedia(records);
         overlayCounts(records);
         overlayUserState(records, userId);
         return Result.ok(records);
@@ -146,7 +147,7 @@ public class WorkController {
                 .orderByDesc("liked")
                 .page(new Page<>(current, SystemConstants.MAX_PAGE_SIZE));
         List<Work> records = page.getRecords();
-        workService.fillImageText(records);
+        workService.fillListMedia(records);
         overlayCounts(records);
         if (jwt != null) {
             overlayUserState(records, Long.parseLong(jwt.getSubject()));

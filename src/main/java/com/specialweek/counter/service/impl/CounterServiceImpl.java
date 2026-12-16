@@ -123,6 +123,13 @@ public class CounterServiceImpl implements CounterService {
         long chunk = BitmapShard.chunkOf(uid);
         long bit = BitmapShard.bitOf(uid);
         String bmKey = CounterKeys.bitmapKey(metric, etype, eid, chunk);
+        if ("comment".equals(etype) && idx == CounterSchema.IDX_LIKE) {
+            List<String> keys = List.of(bmKey, CounterKeys.sdsKey(etype, eid), CounterKeys.dirtyKey(etype, eid));
+            Long changed = redis.execute(COMMENT_LIKE, keys, Long.toString(bit), add ? "1" : "0",
+                    Integer.toString(CounterSchema.SCHEMA_LEN * CounterSchema.FIELD_SIZE),
+                    Integer.toString(idx * CounterSchema.FIELD_SIZE));
+            return Long.valueOf(1).equals(changed);
+        }
         List<String> keys = List.of(bmKey);
         List<String> args = List.of(String.valueOf(bit), add ? "add" : "remove");
         Long changed = redis.execute(toggleScript, keys, args.toArray());
@@ -135,17 +142,6 @@ public class CounterServiceImpl implements CounterService {
             redis.opsForValue().increment(CounterKeys.dirtyKey(etype, eid));
         }
         return ok;
-    }
-
-    /**
-     * 写入点赞事实表
-     * @param uid
-     * @param workId
-     * @return
-     */
-    private int activateLike(long uid, long workId) {
-        int restored = relationMapper.restoreLike(uid, workId);
-        return restored == 1 ? 1 : relationMapper.insertLikeIfAbsent(uid, workId);
     }
 
     /**
@@ -253,13 +249,6 @@ public class CounterServiceImpl implements CounterService {
         return getBit(CounterKeys.bitmapKey("like", entityType, entityId, chunk), bit);
     }
 
-    @Override
-    public boolean isFaved(String entityType, String entityId, long userId) {
-        long chunk = BitmapShard.chunkOf(userId);
-        long bit = BitmapShard.bitOf(userId);
-        return getBit(CounterKeys.bitmapKey("fav", entityType, entityId, chunk), bit);
-    }
-
     private boolean getBit(String key, long offset) {
         Boolean bit = redis.execute((RedisCallback<Boolean>) connection ->
                 connection.stringCommands().getBit(key.getBytes(StandardCharsets.UTF_8), offset));
@@ -307,12 +296,6 @@ public class CounterServiceImpl implements CounterService {
         return sum;
     }
 
-    private byte[] getRaw(String key) {
-        return redis.execute((RedisCallback<byte[]>) connection ->
-                connection.stringCommands().get(key.getBytes(StandardCharsets.UTF_8)));
-    }
-
-
     private void setRaw(String key, byte[] val) {
         redis.execute((RedisCallback<Void>) connection -> {
             connection.stringCommands().set(key.getBytes(StandardCharsets.UTF_8), val);
@@ -342,14 +325,6 @@ public class CounterServiceImpl implements CounterService {
             }
         }
         return false;
-    }
-
-    private static long readInt32BE(byte[] buf, int off) {
-        long n = 0;
-        for (int i = 0; i < 4; i++) {
-            n = (n << 8) | (buf[off + i] & 0xFFL);
-        }
-        return n;
     }
 
     private static void writeInt32BE(byte[] buf, int off, long val) {
@@ -387,6 +362,21 @@ public class CounterServiceImpl implements CounterService {
             throw new IllegalStateException("计数返回值无法解析: " + o, e);
         }
     }
+
+    // 评论首次点赞也要马上读到总数，状态、总数和待写回标记一起更新。
+    private static final DefaultRedisScript<Long> COMMENT_LIKE = new DefaultRedisScript<>("""
+            local wanted = tonumber(ARGV[2])
+            if redis.call('GETBIT', KEYS[1], ARGV[1]) == wanted then return 0 end
+            redis.call('SET', KEYS[2], string.rep(string.char(0), tonumber(ARGV[3])), 'NX')
+            local offset = tonumber(ARGV[4])
+            local bytes = redis.call('GETRANGE', KEYS[2], offset, offset + 3)
+            local count = struct.unpack('>I4', bytes)
+            count = math.max(0, math.min(4294967295, count + (wanted == 1 and 1 or -1)))
+            redis.call('SETRANGE', KEYS[2], offset, struct.pack('>I4', count))
+            redis.call('SETBIT', KEYS[1], ARGV[1], wanted)
+            redis.call('INCR', KEYS[3])
+            return 1
+            """, Long.class);
 
     private static final String TOGGLE_LUA = """
             local bmKey = KEYS[1]

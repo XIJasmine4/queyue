@@ -21,11 +21,11 @@ import java.util.List;
 public interface WorkMapper extends BaseMapper<Work> {
 
     /**
-     * 批量查询图文内容
+     * 批量查询列表媒体
      * @param ids
      * @return
      */
-    List<Work> selectImageTexts(@Param("ids") List<Long> ids);
+    List<Work> selectListMedia(@Param("ids") List<Long> ids);
 
     int updateCounterCheckpoint(@Param("workId") long workId,
                                 @Param("likeCount") int likeCount,

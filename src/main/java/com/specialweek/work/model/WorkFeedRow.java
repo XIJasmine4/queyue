@@ -13,6 +13,7 @@ public class WorkFeedRow {
     private String workType;
     private String images;
     private String coverUrl;
+    private String videoObjectKey;
     private Integer comments;
     private LocalDateTime publishTime;
     private String name;

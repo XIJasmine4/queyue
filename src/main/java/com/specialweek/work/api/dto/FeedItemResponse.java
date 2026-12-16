@@ -10,6 +10,7 @@ public record FeedItemResponse(
         String workType,
         String images,
         String coverUrl,
+        String videoUrl,
         long liked,
         long favorites,
         Integer comments,

@@ -1,6 +1,7 @@
 package com.specialweek.counter.job;
 
 import com.specialweek.work.mapper.WorkMapper;
+import com.specialweek.comment.CommentEvents;
 import com.specialweek.product.mapper.ProductMapper;
 import com.specialweek.work.service.WorkFeedService;
 import com.specialweek.counter.service.CounterService;
@@ -28,6 +29,7 @@ public class CounterCheckpointJob {
     private final WorkMapper workMapper;
     private final ProductMapper productMapper;
     private final WorkFeedService workFeedService;
+    private final CommentEvents commentEvents;
 
     @Value("${queyue.counter.checkpoint-batch:200}")
     private int batchSize;
@@ -40,6 +42,7 @@ public class CounterCheckpointJob {
      * @param workMapper
      * @param productMapper
      * @param workFeedService
+     * @param commentEvents
      */
     public CounterCheckpointJob(
             StringRedisTemplate redis,
@@ -47,13 +50,14 @@ public class CounterCheckpointJob {
             CounterService counterService,
             WorkMapper workMapper,
             ProductMapper productMapper,
-            WorkFeedService workFeedService) {
+            WorkFeedService workFeedService, CommentEvents commentEvents) {
         this.redis = redis;
         this.dirtyConfirmScript = counterDirtyConfirmScript;
         this.counterService = counterService;
         this.workMapper = workMapper;
         this.productMapper = productMapper;
         this.workFeedService = workFeedService;
+        this.commentEvents = commentEvents;
     }
 
     /**
@@ -65,6 +69,7 @@ public class CounterCheckpointJob {
         int batch = Math.max(1, batchSize);
         checkpoint(ENTITY_WORK, batch);
         checkpoint("product", batch);
+        checkpoint("comment", batch);
     }
 
     /**
@@ -105,20 +110,17 @@ public class CounterCheckpointJob {
         if (version == null) {
             return false;
         }
-        Map<String, Long> counts;
         try {
-            counts = counterService.getCounts(entityType, entityId, List.of("like", "fav"));
-        } catch (RuntimeException e) {
-            log.error("检查点读取计数失败，保留脏键: id={}", entityIdAsLong, e);
-            return false;
-        }
-        try {
-            if (ENTITY_WORK.equals(entityType)) {
+            if ("comment".equals(entityType)) {
+                commentEvents.checkpoint(entityIdAsLong);
+            } else if (ENTITY_WORK.equals(entityType)) {
+                Map<String, Long> counts = counterService.getCounts(entityType, entityId, List.of("like", "fav"));
                 workMapper.updateCounterCheckpoint(
                         entityIdAsLong,
                         clampInt(counts.getOrDefault("like", 0L)),
                         clampInt(counts.getOrDefault("fav", 0L)));
             } else {
+                Map<String, Long> counts = counterService.getCounts(entityType, entityId, List.of("fav"));
                 productMapper.updateFavoriteCheckpoint(
                         entityIdAsLong, clampInt(counts.getOrDefault("fav", 0L)));
             }

@@ -151,7 +151,6 @@ public class OssStorageService {
 
     /**
      * 商铺或商品申请提交时：
-     * 有以下步骤
      * 1. 校验 objectKey 是否属于当前用户；
      * 2. 临时区对象复制到正式区；
      * 3. 正式区对象直接复用；

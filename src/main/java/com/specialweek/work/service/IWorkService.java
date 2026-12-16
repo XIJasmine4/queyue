@@ -19,10 +19,10 @@ import java.util.List;
 public interface IWorkService extends IService<Work> {
 
     /**
-     * 批量填充图文内容
+     * 批量填充作品列表的图片和视频预览地址
      * @param works
      */
-    void fillImageText(List<Work> works);
+    void fillListMedia(List<Work> works);
 
     Result delete(long userid, long id);
 

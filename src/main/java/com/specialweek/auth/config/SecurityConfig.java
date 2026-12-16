@@ -78,6 +78,7 @@ public class SecurityConfig {
                                 "/upload/**"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET,
+                                "/comments/*/*",
                                 "/shop/**",
                                 "/shop-type/**",
                                 "/voucher/**",

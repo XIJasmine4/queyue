@@ -17,7 +17,7 @@ public class CacheProperties {
         private MineCfg mineCfg = new MineCfg();
         private WorkDetailCfg workDetail = new WorkDetailCfg();
         /**
-         * 兼容旧的作品详情缓存配置
+         * 旧的作品详情缓存配置
          * @return
          */
         public WorkDetailCfg getBlogDetail() {

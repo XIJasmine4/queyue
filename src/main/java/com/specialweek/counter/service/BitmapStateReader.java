@@ -11,6 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 
 @Component
 public class BitmapStateReader {
@@ -52,6 +54,30 @@ public class BitmapStateReader {
             result.put(distinct.get(i), new WorkFlags(liked, favorited));
         }
         return result;
+    }
+
+    /**
+     * 批量读取用户点过赞的评论
+     * @param ids
+     * @param uid
+     * @return
+     */
+    public Set<Long> likedComments(List<Long> ids, long uid) {
+        if (ids.isEmpty()) return Set.of();
+        long chunk = BitmapShard.chunkOf(uid);
+        long bit = BitmapShard.bitOf(uid);
+        List<Object> values = redis.executePipelined((RedisCallback<Object>) connection -> {
+            for (Long id : ids) {
+                String key = CounterKeys.bitmapKey("like", "comment", id.toString(), chunk);
+                connection.stringCommands().getBit(key.getBytes(StandardCharsets.UTF_8), bit);
+            }
+            return null;
+        });
+        Set<Long> liked = new HashSet<>();
+        for (int i = 0; i < ids.size(); i++) {
+            if (toBoolean(values.get(i))) liked.add(ids.get(i));
+        }
+        return liked;
     }
 
     private static boolean toBoolean(Object o) {

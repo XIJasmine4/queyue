@@ -139,23 +139,9 @@ public class AuthService {
     }
 
     public UserDTO me(long userId) {
-        User user = userService.getById(userId);
-        if (user == null) {
-            throw new AuthException("用户不存在");
-        }
-        UserDTO dto = new UserDTO();
-        dto.setId(user.getId());
-        dto.setNickName(user.getNickName());
-        dto.setAvatar(user.getAvatar());
-        dto.setRole(user.getRole());
-        dto.setEmail(user.getEmail());
-        dto.setBio(user.getBio());
-        dto.setQyId(user.getQyId());
-        dto.setGender(user.getGender());
-        dto.setBirthday(user.getBirthday());
-        dto.setSchool(user.getSchool());
-        dto.setTagsJson(user.getTagsJson());
-        return dto;
+        UserDTO profile = userService.profile(userId);
+        if (profile == null) throw new AuthException("用户不存在");
+        return profile;
     }
 
     public void resetPassword(ResetPasswordRequest request) {
